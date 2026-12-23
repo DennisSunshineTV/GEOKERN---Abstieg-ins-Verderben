@@ -80,8 +80,7 @@ export class BossGrundlage {
     return Math.max(this.y0, this.level.bodenHoehe(x, z, this.y0 + 0.5));
   }
 
-  schockwelle(weite = 19, farbe = this.farbe) {
-    const p = this.wurzel.position;
+  schockwelle(weite = 19, farbe = this.farbe, p = this.wurzel.position) {
     const mesh = this.zusatz(new THREE.TorusGeometry(1, 0.09, 6, 64).rotateX(Math.PI / 2), farbe);
     mesh.visible = true;
     mesh.position.set(p.x, this.y0 + 0.25, p.z);

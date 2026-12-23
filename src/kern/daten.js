@@ -56,6 +56,24 @@ const AUSGEARBEITET = {
     umgebung: 'Überflutete Forschungsanlage mit Wasserkanälen, Pumpstationen, Schleusentoren und beweglichen Plattformen.',
     spielbar: true,
   },
+  8: {
+    titel: 'Verbotene Zone',
+    boss: 'Titan Alpha',
+    umgebung: 'Geheimer Maschinenkomplex mit Produktionsbändern, Roboterfabriken und abgeschirmten Versuchshallen.',
+    spielbar: true,
+  },
+  9: {
+    titel: 'Feuergrenze',
+    boss: 'Glutjäger',
+    umgebung: 'Vulkanisch beeinflusster Versorgungstunnel mit beschädigten Hitzeschutzwänden und glühenden Gesteinsrissen.',
+    spielbar: true,
+  },
+  10: {
+    titel: 'Magmastrom',
+    boss: 'Magmakoloss',
+    umgebung: 'Forschungsplattformen über gewaltigen Strömen glutflüssigen Gesteins.',
+    spielbar: true,
+  },
 };
 
 // 5 Kapitel × 4 Level = 20 Level, durchgehend nummeriert (Level 1–20).
@@ -115,6 +133,14 @@ export const KAPITEL_ABSCHLUSS = {
     { text: 'Dann nur noch Rauschen. Der direkte Funkkontakt zur Erdoberfläche ist abgerissen.' },
     { jahr: 'TAVEN RHYL', text: '„Dann eben allein. Der GEOKERN wartet nicht auf mich – und ich nicht auf ihn.“' },
     { jahr: 'KAPITEL II', text: 'Die vergessene Tiefe – Erdkruste.' },
+  ],
+  8: [
+    { jahr: 'KAPITEL II ABGESCHLOSSEN', text: 'Titan Alpha ist verstummt. Unter dem Montagesockel öffnet sich ein Schacht, den kein Bauplan verzeichnet. Warme Luft steigt herauf.' },
+    { jahr: 'DR. VOSS – LETZTES PROTOKOLL', text: '„Der GEOKERN hört zu – das ist die eine Hälfte der Wahrheit. Die andere: Er sollte auch liefern. Energie, nahezu unbegrenzt. Genug für zehn Milliarden Menschen.“' },
+    { text: '„Beim ersten Volllastversuch lief er aus dem Takt. Wir haben ihn nicht abgeschaltet. Wir haben ihn verschwiegen.“' },
+    { text: 'Seitdem wächst mit jedem Schlag die Instabilität. Die Beben, die Vulkane, die Risse in den Kontinenten: keine Naturkatastrophe, sondern eine Maschine außer Kontrolle.' },
+    { jahr: 'TAVEN RHYL', text: '„Sie wollten der Erde den Strom abzapfen. Und jetzt schlägt sie zurück. Also gut – dann ziehe ich eben den Stecker.“' },
+    { jahr: 'KAPITEL III', text: 'Das glühende Reich – Oberer Erdmantel.' },
   ],
 };
 

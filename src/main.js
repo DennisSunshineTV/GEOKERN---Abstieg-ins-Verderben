@@ -350,6 +350,9 @@ const ERGEBNIS_TEXTE = {
   5: 'Sentinel IX ist zerstört, die Forschungsdaten sind geborgen. Der GEOKERN sollte nie Energie liefern – er hört zu.',
   6: 'Der Kristallwächter ist zersprungen. Die Kristalle sind Nervenbahnen – und sie melden Taven Rhyls Weg in die Tiefe.',
   7: 'Die Hydrobestie ist versunken, die Druckschleuse steht offen. Das Wasser der Tiefe fließt im Takt – wie ein Puls.',
+  8: 'Kapitel II abgeschlossen. Titan Alpha ist zerstört, die Zugangscodes öffnen den Weg in den Erdmantel. Die Katastrophe begann mit dem GEOKERN selbst.',
+  9: 'Der Glutjäger ist erloschen, die Wärmeschleuse passiert. Nicht der Mantel heizt den GEOKERN – der GEOKERN heizt den Mantel.',
+  10: 'Der Magmakoloss ist an seiner eigenen Hitze zerbrochen, die Kühlstationen laufen wieder. Doch der Magmastrom fließt weiter – hinauf zum Kern.',
 };
 
 spiel.beiLevelEnde = (gewonnen) => {

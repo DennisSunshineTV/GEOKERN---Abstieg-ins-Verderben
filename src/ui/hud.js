@@ -64,7 +64,10 @@ export class Hud {
     const heiss = spieler.hitze > 0.05;
     e.hitze.classList.toggle('warnung', heiss);
     this.setze('hitze', heiss ? 'HITZESCHUTZ ▲ ÜBERLAST' : 'HITZESCHUTZ ●');
-    e.kuehlung.classList.toggle('warnung', heiss);
+    // Level mit Kühlmodul melden ihren Kühlvorrat (0 … 1)
+    const kuehl = level.kuehlung;
+    e.kuehlung.classList.toggle('warnung', heiss || (kuehl ?? 1) < 0.3);
+    this.setze('kuehlung', kuehl === undefined ? 'KÜHLUNG ●' : kuehl === null ? 'KÜHLUNG –' : `KÜHLUNG ${Math.round(kuehl * 100)} %`);
     e.hitzerand.style.opacity = Math.min(1, spieler.hitze * 1.5);
 
     this.schadenWert = Math.max(0, this.schadenWert - dt * 2.5);

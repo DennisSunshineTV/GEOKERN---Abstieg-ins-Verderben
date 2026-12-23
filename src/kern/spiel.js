@@ -16,12 +16,15 @@ import { Level4 } from '../welt/level4.js';
 import { Level5 } from '../welt/level5.js';
 import { Level6 } from '../welt/level6.js';
 import { Level7 } from '../welt/level7.js';
+import { Level8 } from '../welt/level8.js';
+import { Level9 } from '../welt/level9.js';
+import { Level10 } from '../welt/level10.js';
 import { Hud } from '../ui/hud.js';
 import { SCHWIERIGKEITEN, LEVEL } from './daten.js';
 import { stimmungZuruecksetzen } from '../welt/grafik.js';
 
 // Alle spielbaren Level (weitere werden beim Levelaufbau ergänzt)
-const LEVELKLASSEN = { prolog: PrologLevel, 1: Level1, 2: Level2, 3: Level3, 4: Level4, 5: Level5, 6: Level6, 7: Level7 };
+const LEVELKLASSEN = { prolog: PrologLevel, 1: Level1, 2: Level2, 3: Level3, 4: Level4, 5: Level5, 6: Level6, 7: Level7, 8: Level8, 9: Level9, 10: Level10 };
 import { spielstand } from './speicher.js';
 
 // Zentrale Spielsteuerung: Renderer, Szene, Spielschleife und Levelwechsel.
@@ -179,16 +182,26 @@ export class Spiel {
     this.level?.grafikEntsorgen();
     this.composerEntsorgen();
     this.renderer.setPixelRatio(this.q.pixel); // Menü und Charakterbildschirm immer scharf
+    // Das gemeinsame Schattenmaterial von three.js hält eine Textur des letzten Levels fest und
+    // lädt sie im nächsten erneut hoch – deshalb hier noch einmal freigeben
+    this.alteTexturen = (this.alteTexturen || []).filter((r) => {
+      const t = r.deref();
+      t?.dispose();
+      return t;
+    });
+    const texturen = new Set();
     this.szene.traverse((o) => {
       o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+        if (m.map) texturen.add(m.map);
         m.map?.dispose();
         m.emissiveMap?.dispose();
         m.normalMap?.dispose();
         m.dispose();
       });
     });
+    for (const t of texturen) this.alteTexturen.push(new WeakRef(t));
     this.szene = null;
     this.level = null;
     this.spieler = null;

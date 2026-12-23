@@ -28,6 +28,6 @@ Der Spielstand wird automatisch im Browser des Spielers gespeichert (localStorag
 | `src/kern/` | Spielschleife, Kamera, Eingabe, Audio, Speicherstand, Spieldaten (Kapitel/Level) |
 | `src/player/` | Taven Rhyl: 3D-Modell, Animationen, Spielersteuerung |
 | `src/kampf/` | Waffen und Effekte |
-| `src/welt/` | Level (Prolog bis Level 7), Gegner, Bosse; `grafik.js` (Himmel, Licht, Material, Partikel), `requisiten.js` (Kulissenteile) |
+| `src/welt/` | Level (Prolog bis Level 10), Gegner, Bosse; `grafik.js` (Himmel, Licht, Material, Partikel), `requisiten.js` (Kulissenteile) |
 | `src/ui/` | HUD und Charaktervorschau |
 | `public/bilder/` | Bilder (Konzeptbild Taven Rhyl) |

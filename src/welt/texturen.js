@@ -558,7 +558,7 @@ export function felsTextur(saat = 41) {
 // Kettenglieder einer Raupe (wird zum Laufen verschoben)
 // Nasser Kammerboden aus gesprungenen Steinplatten: In einem Teil der Fugen
 // leuchten türkise und violette Kristalladern (nahtlos kachelbar).
-export function rissbodenTexturen(saat = 88) {
+export function rissbodenTexturen(saat = 88, glutfarben = [[150, 50, 255], [20, 235, 205]]) {
   const n = 1024, zellen = 7, z = zufallsGenerator(saat), r = kachelRauschen(saat);
   const kerne = Array.from({ length: zellen * zellen }, () => [z(), z(), z()]);
   const [c, g] = leinwand(n), [c2, g2] = leinwand(n);
@@ -582,12 +582,38 @@ export function rissbodenTexturen(saat = 88) {
     bild.data.set([k * 0.94, k, k * 1.12, 255], i);
     const zone = Math.max(0, r(u, v, 4, 6) - 0.47) * 6;
     const s = Math.min(1, zone) * (Math.max(0, 1 - fuge * 17) + Math.max(0, 1 - fuge * 5) ** 2 * 0.3 + haar * 0.5);
-    const violett = r(u, v, 3, 7) > 0.5;
-    glut.data.set(violett ? [s * 150, s * 50, s * 255, 255] : [s * 20, s * 235, s * 205, 255], i);
+    const f = glutfarben[r(u, v, 3, 7) > 0.5 ? 0 : 1];
+    glut.data.set([s * f[0], s * f[1], s * f[2], 255], i);
   }
   g.putImageData(bild, 0, 0);
   g2.putImageData(glut, 0, 0);
   return { ...mitRelief(textur(c), 3, 1), emissiveMap: textur(c2) };
+}
+
+// Zerknitterte, gesteppte Hitzeschutzfolie (Relief über die Normalkarte)
+export function folieTextur(saat = 90) {
+  return textur(ausVorrat('folie' + saat, () => {
+    const n = 512, z = zufallsGenerator(saat), r = kachelRauschen(saat), zellen = 13;
+    const kerne = Array.from({ length: zellen * zellen }, () => [z(), z(), z() - 0.5, z() - 0.5, z()]);
+    const [c, g] = leinwand(n), bild = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n, px = u * zellen, py = v * zellen;
+      let a = 9, k = null, qx = 0, qy = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const cx = Math.floor(px) + i, cy = Math.floor(py) + j;
+        const q = kerne[((cy + zellen) % zellen) * zellen + ((cx + zellen) % zellen)];
+        const dx = px - cx - q[0], dy = py - cy - q[1], d = dx * dx + dy * dy;
+        if (d < a) [a, k, qx, qy] = [d, q, dx, dy];
+      }
+      // Jede Knitterfläche ist eine leicht gekippte Ebene; Steppnaht am Rand
+      const naht = Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 26);
+      const h = 0.62 + (qx * k[2] + qy * k[3]) * 0.75 + (k[4] - 0.5) * 0.16 + (r(u, v, 40, 2) - 0.5) * 0.12;
+      const t = (0.52 + Math.max(0, Math.min(1, h)) * 0.48) * (0.55 + naht * 0.45) * 250;
+      bild.data.set([t, t * 0.985, t * 0.96, 255], (y * n + x) * 4);
+    }
+    g.putImageData(bild, 0, 0);
+    return c;
+  }));
 }
 
 // Verwitterter Stahl: Reste dunkler Farbe, Rostfelder und senkrechte Laufspuren

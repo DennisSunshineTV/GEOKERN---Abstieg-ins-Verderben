@@ -4,7 +4,7 @@ import { LevelBasis } from './levelBasis.js';
 import { Aufklaerungsdrohne, Spaeher } from './feinde.js';
 import { spiele } from '../kern/audio.js';
 import { dazu } from './requisiten.js';
-import { weltUV } from './grafik.js';
+import { weltUV, lichtkegel } from './grafik.js';
 import { zerteilen } from './kristalle.js';
 
 // ---------------------------------------------------------------------------
@@ -16,6 +16,9 @@ import { zerteilen } from './kristalle.js';
 
 const box = (b, h, t, r = 0.05) => new RoundedBoxGeometry(b, h, t, 2, Math.min(r, b / 3, h / 3, t / 3));
 const quader = (b, h, t) => new THREE.BoxGeometry(b, h, t);
+const zylinder = (r0, r1, h, n = 20, offen = false) => new THREE.CylinderGeometry(r1, r0, h, n, 1, offen);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const WARM = 0xffa04a;
 const CYAN = 0x4fe6f0;
 const WEISS = 0xd6ecff;
 const ORANGE = 0xffa040;
@@ -137,7 +140,7 @@ export class StationsBasis extends LevelBasis {
     t.lampe.emissive.set(auf ? CYAN : 0xff2a14);
     if (sofort) {
       t.offen = t.ziel;
-      for (const f of t.fluegel) f.position.x = f.userData.seite * t.offen * 2.05;
+      for (const f of t.fluegel) f.position.x = f.userData.seite * t.offen * (t.weite || 2.05);
     } else spiele('tor');
   }
 
@@ -196,6 +199,91 @@ export class StationsBasis extends LevelBasis {
     const n = Math.max(1, Math.round(l / 1.8));
     for (let i = 0; i <= n; i++) dazu(g, quader(0.06, 1.1, 0.06), M.gelb, 0, 0.55, -l / 2 + (l * i) / n, 0, 0, 0, false);
     this.kollisionsBox(Math.min(x0, x1) - 0.1, y, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, y + 1.1, Math.max(z0, z1) + 0.1);
+  }
+
+  // Gitterroste mit gelb lackiertem Rahmen auf einem Deck
+  roste(y, liste) {
+    for (const [x, z, b, t] of liste) {
+      dazu(this.szene, weltUV(quader(b, 0.03, t), 1.7, x, 0, z), this.M.gitter, x, y + 0.014, z, 0, 0, 0, false);
+      for (const s of [-1, 1]) {
+        dazu(this.szene, quader(b + 0.3, 0.02, 0.14), this.M.strich, x, y + 0.02, z + s * (t / 2 + 0.07), 0, 0, 0, false);
+        dazu(this.szene, quader(0.14, 0.02, t), this.M.strich, x + s * (b / 2 + 0.07), y + 0.02, z, 0, 0, 0, false);
+      }
+    }
+  }
+
+  poller(x, y, z, licht = false) {
+    const M = this.M, S = this.szene;
+    dazu(S, box(1, 0.3, 1), M.dunkel, x, y + 0.15, z);
+    this.trefferObjekte.push(dazu(S, box(0.8, 1.3, 0.8, 0.12), M.weiss, x, y + 0.7, z));
+    dazu(S, box(0.92, 0.22, 0.92, 0.08), M.dunkel, x, y + 1.36, z);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      dazu(S, box(0.4, 0.66, 0.08), M.dunkel, x + a * 0.41, y + 0.8, z + b * 0.41, 0, a ? Math.PI / 2 : 0, 0);
+      dazu(S, quader(0.22, 0.5, 0.06), M.orange, x + a * 0.44, y + 0.8, z + b * 0.44, 0, a ? Math.PI / 2 : 0, 0, false);
+    }
+    this.kollisionsBox(x - 0.46, y, z - 0.46, x + 0.46, y + 1.4, z + 0.46);
+    this.hoefe.dazu(x, y + 0.8, z, WARM, 2.2, 0.2);
+    if (licht) this.licht(x, y + 1.9, z, 13, 12, WARM);
+  }
+
+  // Geländer mit Leuchtkästen am mittleren Holm
+  reling(x0, z0, x1, z1, y) {
+    this.gelaender(x0, z0, x1, z1, y);
+    const l = Math.hypot(x1 - x0, z1 - z0), n = Math.floor(l / 4.5), quer = Math.abs(x1 - x0) < 0.01;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      dazu(this.szene, box(0.9, 0.26, 0.14), this.M.gelb, x, y + 0.6, z, 0, quer ? Math.PI / 2 : 0, 0, false);
+      dazu(this.szene, quader(0.68, 0.13, 0.18), this.M.orange, x, y + 0.6, z, 0, quer ? Math.PI / 2 : 0, 0, false);
+      this.hoefe.dazu(x, y + 0.6, z, WARM, 1.5, 0.22);
+    }
+  }
+
+  // Rohrleitung mit verschraubten Flanschen entlang eines Linienzugs
+  rohr(punkte, r, mat = this.M.rost, abstand = 5) {
+    const kurve = new THREE.CatmullRomCurve3(punkte.map((p) => V(...p)), false, 'centripetal'), l = kurve.getLength();
+    dazu(this.szene, weltUV(new THREE.TubeGeometry(kurve, Math.ceil(l / 0.7), r, 20), 4), mat);
+    const n = Math.max(1, Math.round(l / abstand)), q = new THREE.Quaternion();
+    for (let i = 0; i <= n; i++) {
+      const o = kurve.getPointAt(i / n);
+      q.setFromUnitVectors(V(0, 1, 0), kurve.getTangentAt(i / n));
+      for (const s of [-0.16, 0.16]) {
+        const f = dazu(this.szene, zylinder(r * 1.2, r * 1.2, 0.22, 24), mat, 0, 0, 0);
+        f.quaternion.copy(q);
+        f.position.copy(V(0, s, 0).applyQuaternion(q).add(o));
+      }
+      for (let k = 0; k < 14; k++) {
+        const w = (k / 14) * Math.PI * 2, b = dazu(this.szene, zylinder(0.055 * Math.sqrt(r) + 0.02, 0.055 * Math.sqrt(r) + 0.02, 0.72, 6), this.M.dunkel, 0, 0, 0, 0, 0, 0, false);
+        b.quaternion.copy(q);
+        b.position.copy(V(Math.cos(w) * r * 1.12, 0, Math.sin(w) * r * 1.12).applyQuaternion(q).add(o));
+      }
+    }
+  }
+
+  // Runde Deckenöffnung mit Glaskuppel, Mond und Lichtbahnen
+  oberlicht(x, y, z, r, liste, ziel, mondVersatz = [0, 0], { himmel: himmelFarbe = 0x3d7ea0, licht = 0xaee0f4, mond: mondFarbe = 0xf2fbff } = {}) {
+    const M = this.M, S = this.szene;
+    const himmel = dazu(S, new THREE.CircleGeometry(r * 2.6, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: himmelFarbe, fog: false }), x, y + 22, z, 0, 0, 0, false);
+    const mond = dazu(S, new THREE.SphereGeometry(r * 0.24, 28, 20), new THREE.MeshBasicMaterial({ color: mondFarbe, fog: false }), x + mondVersatz[0], y + 15, z + mondVersatz[1], 0, 0, 0, false);
+    this.hoefe.dazu(mond.position.x, mond.position.y, mond.position.z, 0xbfe8ff, r * 1.5, 0.4);
+    for (const [q, h, d] of [[1, 0, 0.55], [1.12, -0.7, 0.45], [0.72, r * 0.24, 0.2], [0.36, r * 0.32, 0.18]]) dazu(S, new THREE.TorusGeometry(r * q, d, 8, 56).rotateX(Math.PI / 2), M.stahl, x, y + h, z);
+    for (let i = 0; i < 7; i++) {
+      const t = dazu(S, new THREE.TorusGeometry(r, 0.2, 6, 28, Math.PI), M.stahl, x, y, z, 0, (i / 7) * Math.PI, 0);
+      t.scale.y = 0.35;
+    }
+    const o = V(x + mondVersatz[0] * 0.5, y + 8, z + mondVersatz[1] * 0.5), l = o.distanceTo(ziel);
+    const kegel = [lichtkegel(o, l, r * 1.5, licht, 0.3, ziel), lichtkegel(o, l, r * 0.7, licht, 0.26, ziel)];
+    S.add(...kegel);
+    liste.push(...kegel, himmel, mond);
+    this.licht(x, y - 4, z, 420, 70, licht);
+  }
+
+  // Betonwand quer zum Weg mit Durchgang für ein Schleusentor
+  torwand(z, x0, x1, y0, y1, tx, ty, dicke = 1.6) {
+    const M = this.M;
+    this.block((x0 + tx - 3.1) / 2, y0, z, tx - 3.1 - x0, y1 - y0, dicke, M.beton, true, false);
+    this.block((x1 + tx + 3.1) / 2, y0, z, x1 - tx - 3.1, y1 - y0, dicke, M.beton, true, false);
+    this.block(tx, ty + 4.9, z, 6.2, y1 - ty - 4.9, dicke, M.beton, true, false);
+    if (ty > y0) this.block(tx, y0, z, 6.2, ty - y0 - 0.05, dicke, M.beton, true, false);
   }
 
   vorrat(x, z, nachfuellen = 0, y = this.ebene) {
@@ -381,7 +469,7 @@ export class StationsBasis extends LevelBasis {
   toreAktualisieren(dt) {
     for (const t of this.tore) {
       t.offen += (t.ziel - t.offen) * Math.min(1, dt * 3);
-      for (const f of t.fluegel) f.position.x = f.userData.seite * t.offen * 2.05;
+      for (const f of t.fluegel) f.position.x = f.userData.seite * t.offen * (t.weite || 2.05);
     }
   }
 }
