@@ -16,7 +16,8 @@ const STANDARD = {
   einstellungen: {
     empfindlichkeit: 1,
     lautstaerke: 0.6,
-    qualitaet: 'hoch',
+    qualitaet: 'ultra',
+    grafikStand: 2, // 2 = Stufe „Ultra“ vorhanden
     invertieren: false,
   },
 };
@@ -29,6 +30,8 @@ function laden() {
     const roh = localStorage.getItem(SCHLUESSEL);
     if (!roh) return structuredClone(STANDARD);
     const daten = JSON.parse(roh);
+    // „Hoch“ war früher die höchste Stufe – einmalig auf die neue höchste anheben
+    if (daten.einstellungen?.qualitaet === 'hoch' && !daten.einstellungen.grafikStand) daten.einstellungen.qualitaet = 'ultra';
     return {
       ...structuredClone(STANDARD),
       ...daten,

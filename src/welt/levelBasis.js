@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spiele } from '../kern/audio.js';
+import { felsRelief, weltUV, veredeln, verdichten, LichtPool, Lichthoefe, STIMMUNG } from './grafik.js';
 
 // ---------------------------------------------------------------------------
 // Gemeinsame Grundlage aller Level: Kollision, Projektile, Gegnerverwaltung,
@@ -26,6 +27,9 @@ export class LevelBasis {
     this.interaktionsZiel = null;
     this.boss = null; // { name, leben, lebenMax, aktiv }
     this.zeit = 0;
+    this.teilchen = []; // Staub, Glut, Schnee … (Schwebeteilchen)
+    this.hoefe = new Lichthoefe();
+    this.bild = {}; // Farbstimmung (siehe kern/nachbearbeitung.js)
     this.projektilGeo = new THREE.SphereGeometry(1, 10, 8);
   }
 
@@ -46,7 +50,7 @@ export class LevelBasis {
 
   // Einfacher Quader ohne Rundung (für große Wände – günstiger)
   block(x, y, z, b, h, t, mat, kollision = true, schatten = true) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), mat);
+    const m = new THREE.Mesh(weltUV(new THREE.BoxGeometry(b, h, t), mat.userData.kachel || 6, x, y + h / 2, z), mat);
     m.position.set(x, y + h / 2, z);
     m.castShadow = schatten;
     m.receiveShadow = true;
@@ -139,6 +143,9 @@ export class LevelBasis {
   // ------------------------------------------------------------- Gegner
   feindHinzufuegen(feind) {
     this.feinde.push(feind);
+    verdichten(feind.gruppe, feind);
+    feind.verdichtet = true;
+    veredeln(feind.gruppe);
     this.szene.add(feind.gruppe);
     for (const m of feind.trefferMeshes) {
       m.userData.ziel = feind;
@@ -245,12 +252,15 @@ export class LevelBasis {
     this.projektileAktualisieren(dt, spieler);
   }
 
-  // Fasst unbewegliche Deko-Objekte gleichen Materials zu je einem Mesh zusammen
-  // (weniger Draw Calls). Ausgenommen: Treffer-/Kameraobjekte, Gruppen,
-  // transparente Materialien und alles mit userData.dynamisch.
-  statischZusammenfassen() {
-    const ausgenommen = new Set([...this.trefferObjekte, ...this.kameraObjekte]);
+  // Fasst alle unbeweglichen Teile gleichen Materials je Zone zu einem Mesh
+  // zusammen (wenige Zeichenaufrufe, ferne Zonen fallen aus dem Bild).
+  // Treffer- und Kameraobjekte bleiben als unsichtbare Stellvertreter für die
+  // Strahlprüfung erhalten. Ausgenommen: transparente Materialien und alles
+  // mit userData.dynamisch.
+  statischZusammenfassen(zone = 44) {
+    const geprueft = new Set([...this.trefferObjekte, ...this.kameraObjekte]);
     const gruppen = new Map();
+    const mitte = new THREE.Vector3();
     const sammeln = (eltern) => {
       for (const o of eltern.children) {
         if (o.userData.dynamisch || !o.visible) continue;
@@ -258,10 +268,13 @@ export class LevelBasis {
           if (o.isGroup || o.type === 'Object3D') sammeln(o);
           continue;
         }
-        if (o.isInstancedMesh || ausgenommen.has(o) || o.children.length) continue;
+        if (o.isInstancedMesh || o.children.length) continue;
         const m = o.material;
         if (Array.isArray(m) || m.transparent || m.isShaderMaterial) continue;
-        const schluessel = m.uuid + '|' + o.castShadow + '|' + o.receiveShadow;
+        if (!o.geometry.attributes.normal || !o.geometry.attributes.uv) continue;
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        mitte.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld);
+        const schluessel = [m.uuid, o.castShadow, o.receiveShadow, Math.round(mitte.x / (zone * 1.5)), Math.round(mitte.z / zone)].join('|');
         if (!gruppen.has(schluessel)) gruppen.set(schluessel, { material: m, cast: o.castShadow, receive: o.receiveShadow, liste: [] });
         gruppen.get(schluessel).liste.push(o);
       }
@@ -271,33 +284,83 @@ export class LevelBasis {
     let vorher = 0, nachher = 0;
     for (const g of gruppen.values()) {
       if (g.liste.length < 2) continue;
-      const geos = [];
-      for (const o of g.liste) {
-        o.updateMatrixWorld(true);
-        const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const geos = g.liste.map((o) => {
+        const geo = o.geometry.clone();
         for (const n of Object.keys(geo.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') geo.deleteAttribute(n);
         geo.morphAttributes = {};
         geo.clearGroups();
-        if (!geo.attributes.normal || !geo.attributes.uv) {
-          geos.length = 0;
-          break;
-        }
-        geo.applyMatrix4(o.matrixWorld);
-        geos.push(geo);
-      }
-      if (!geos.length) continue;
+        if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+        return geo.applyMatrix4(o.matrixWorld);
+      });
       const zusammen = mergeGeometries(geos, false);
       for (const geo of geos) geo.dispose();
       if (!zusammen) continue;
-      for (const o of g.liste) o.parent.remove(o);
+      for (const o of g.liste) {
+        if (geprueft.has(o)) o.visible = false;
+        else o.parent.remove(o);
+      }
       const mesh = new THREE.Mesh(zusammen, g.material);
       mesh.castShadow = g.cast;
       mesh.receiveShadow = g.receive;
+      mesh.userData.zone = true;
       this.szene.add(mesh);
       vorher += g.liste.length;
       nachher++;
     }
     return { vorher, nachher };
+  }
+
+  // ------------------------------------------------------------- Grafik
+  // Kulisse mit Felsrelief; die Prüfung von Schüssen und Kamera übernimmt
+  // weiterhin der einfache Quader (unsichtbar).
+  reliefDazu(quader, material, x0, x1, y0, y1, z0, z1, optionen) {
+    const m = new THREE.Mesh(felsRelief(Math.min(x0, x1), Math.max(x0, x1), y0, y1, Math.min(z0, z1), Math.max(z0, z1), optionen), material);
+    m.receiveShadow = true;
+    m.castShadow = quader ? quader.castShadow : false;
+    this.szene.add(m);
+    if (quader) quader.visible = false;
+    return m;
+  }
+
+  // Wird nach dem Aufbau von der Spielsteuerung aufgerufen
+  grafikFertigstellen(q) {
+    for (const f of this.feinde) if (!f.verdichtet && (f.wurzel || f.gruppe)) verdichten(f.wurzel || f.gruppe, f);
+    this.hoefe?.bauen(this.szene);
+    veredeln(this.szene);
+    this.lichtPool = new LichtPool(this.szene, q.lichter);
+    this.lichtPool.einsammeln();
+  }
+
+  grafikUpdate(dt, spieler, kamera) {
+    STIMMUNG.zeit.value = this.zeit;
+    this.lichtPool.update(dt, spieler.position, kamera);
+    for (const t of this.teilchen) t.update(dt, kamera.position);
+    this.sichtweiteAnwenden(kamera);
+  }
+
+  // Blendet aus, was hinter der Sichtweite im Dunst oder hinter Wänden liegt
+  // (zusammengefasste Zonen, Endbosse). Prüft reihum nur alle paar Bilder.
+  sichtweiteAnwenden(kamera) {
+    if (!this.sichtweite) return;
+    if (!this.fernteile) {
+      this.fernteile = this.szene.children.filter((o) => o.userData.zone).map((o) => {
+        o.geometry.computeBoundingSphere();
+        return { o, k: o.geometry.boundingSphere };
+      });
+    }
+    this.bildNr = (this.bildNr || 0) + 1;
+    if (this.bildNr % 6 !== 1) return;
+    for (const { o, k } of this.fernteile) o.visible = k.center.distanceTo(kamera.position) - k.radius < this.sichtweite;
+    for (const f of this.feinde) if (f.wurzel && !f.zerstoert) f.wurzel.visible = f.wurzel.position.distanceTo(kamera.position) < this.sichtweite;
+  }
+
+  grafikEntsorgen() {
+    this.himmel?.entsorgen();
+    for (const m of Object.values(this.M || this.material || {})) {
+      if (!m?.isMaterial) continue;
+      for (const k of ['map', 'normalMap', 'emissiveMap']) m[k]?.dispose();
+      m.dispose();
+    }
   }
 
   entsorgen() {}

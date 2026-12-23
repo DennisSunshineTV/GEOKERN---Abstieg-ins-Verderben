@@ -6,9 +6,11 @@ import { Stahlwaechter } from './stahlwaechter.js';
 import { Regen, Gewitter } from './wetter.js';
 import { spiele, umgebungStarten, umgebungStoppen } from '../kern/audio.js';
 import {
-  asphaltTextur, strassenmarkierungTextur, fassadeTexturen, betonTextur, hallenbodenTextur,
+  asphaltTextur, strassenmarkierungTextur, fassadeTexturen, betonTextur, hallenbodenTextur, paneelTextur, rankenTextur, mitRelief,
   bildschirmTextur, warnstreifenTextur, bannerTextur, zufallsGenerator,
 } from './texturen.js';
+import { himmelBauen, weltUV, felsbrocken, lichtkegel, Schwebeteilchen, STIMMUNG } from './grafik.js';
+import { auto, schutt, fass, haengekabel, fassadenGliederung, dazu } from './requisiten.js';
 
 // ---------------------------------------------------------------------------
 // LEVEL 1 – NULLPUNKT  (Kapitel I – Der Abstieg)
@@ -27,6 +29,7 @@ export class Level1 extends LevelBasis {
   constructor(szene, spiel, checkpoint = 'start') {
     super(szene, spiel, checkpoint);
     this.titel = 'Level 1 – Nullpunkt';
+    this.sichtweite = 175;
     this.phase = 'strasse';
     this.spawn = new THREE.Vector3(0, 0, 10);
     this.spawnGier = Math.PI;
@@ -36,6 +39,7 @@ export class Level1 extends LevelBasis {
     this.hinweiseGezeigt = new Set();
     this.timer = [];
     this.zufall = zufallsGenerator(42);
+    this.zufall2 = zufallsGenerator(4711); // eigene Reihe für reine Kulisse
 
     this.material();
     this.baueHimmelUndLicht();
@@ -60,6 +64,9 @@ export class Level1 extends LevelBasis {
     this.ausgeloest = new Set();
 
     this.checkpointAnwenden(checkpoint);
+    // Bewegliche Teile von der Zusammenfassung ausnehmen
+    for (const o of [this.holoGruppe, this.stahlwaechter.wurzel || this.stahlwaechter.gruppe, ...this.tore.map((t) => t.gruppe), ...this.vorraete.map((v) => v.gruppe)]) o.userData.dynamisch = true;
+    this.statischZusammenfassen();
   }
 
   // ================================================================ Material
@@ -69,13 +76,13 @@ export class Level1 extends LevelBasis {
     const beton = betonTextur(5);
     const betonHell = betonTextur(9, 25);
     this.M = {
-      asphalt: new THREE.MeshStandardMaterial({ map: asphalt, color: 0xb8c0c8, roughness: 0.22, metalness: 0.35 }),
-      beton: new THREE.MeshStandardMaterial({ map: beton, roughness: 0.85, metalness: 0.05 }),
-      betonHell: new THREE.MeshStandardMaterial({ map: betonHell, roughness: 0.8, metalness: 0.05 }),
+      asphalt: new THREE.MeshStandardMaterial({ ...mitRelief(asphalt, 3, 0.7), color: 0xb8bcc0, roughness: 0.62, metalness: 0.05 }),
+      beton: new THREE.MeshStandardMaterial({ ...mitRelief(beton, 2, 0.8), roughness: 0.85, metalness: 0.05 }),
+      betonHell: new THREE.MeshStandardMaterial({ ...mitRelief(betonHell, 2, 0.8), roughness: 0.8, metalness: 0.05 }),
       metall: new THREE.MeshStandardMaterial({ color: 0x4e5154, roughness: 0.45, metalness: 0.8 }),
       metallDunkel: new THREE.MeshStandardMaterial({ color: 0x26292b, roughness: 0.5, metalness: 0.75 }),
-      container: new THREE.MeshStandardMaterial({ color: 0x3c3f41, roughness: 0.6, metalness: 0.6 }),
-      gelbBlech: new THREE.MeshStandardMaterial({ color: 0x8a6a2a, roughness: 0.55, metalness: 0.5 }),
+      container: new THREE.MeshStandardMaterial({ ...mitRelief(paneelTextur(1), 3), color: 0x66706f, roughness: 0.6, metalness: 0.6 }),
+      gelbBlech: new THREE.MeshStandardMaterial({ ...mitRelief(paneelTextur(2), 3), color: 0xc08a34, roughness: 0.55, metalness: 0.5 }),
       warn: new THREE.MeshStandardMaterial({ map: warnstreifenTextur(), roughness: 0.6 }),
       orange: new THREE.MeshStandardMaterial({ color: 0xe08020, emissive: 0xff9a30, emissiveIntensity: 1.8 }),
       orangeSchwach: new THREE.MeshStandardMaterial({ color: 0x804010, emissive: 0xff8a20, emissiveIntensity: 0.6 }),
@@ -84,51 +91,48 @@ export class Level1 extends LevelBasis {
       glas: new THREE.MeshStandardMaterial({ color: 0x8fa8b8, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
       scheibe: new THREE.MeshStandardMaterial({ color: 0x10161a, roughness: 0.1, metalness: 0.8 }),
       reifen: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }),
-      pfuetze: new THREE.MeshStandardMaterial({ color: 0x0a0c0e, roughness: 0.02, metalness: 1 }),
-      pflanze: new THREE.MeshStandardMaterial({ color: 0x2f4a22, roughness: 0.9, side: THREE.DoubleSide }),
+      gehweg: new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(33, 12), 3), color: 0x7c8082, roughness: 0.85 }),
+      schutt: new THREE.MeshStandardMaterial({ color: 0x5c5c5a, roughness: 0.92, flatShading: true }),
+      pflanze: new THREE.MeshStandardMaterial({ map: rankenTextur(), alphaTest: 0.45, color: 0x9aa58a, roughness: 0.8, side: THREE.DoubleSide }),
       fels: new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.9, flatShading: true }),
       papier: new THREE.MeshStandardMaterial({ color: 0xc8c4b8, roughness: 0.9, side: THREE.DoubleSide }),
     };
     this.M.warn.map.repeat.set(3, 1);
   }
 
-  fassade(saat, laenge, hoehe) {
-    const t = fassadeTexturen(saat);
-    t.farbe.repeat.set(laenge / 12, hoehe / 14);
-    t.leuchten.repeat.set(laenge / 12, hoehe / 14);
-    return new THREE.MeshStandardMaterial({ map: t.farbe, emissiveMap: t.leuchten, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.85, metalness: 0.1 });
+  // Vier Fassadenvarianten, die sich alle Gebäude teilen (Kachel 12 × 14 m)
+  fassade(saat) {
+    const nr = saat % 4;
+    this.fassaden ||= [];
+    if (!this.fassaden[nr]) {
+      const t = fassadeTexturen(nr + 3);
+      for (const k of [t.farbe, t.leuchten, t.relief]) k.repeat.set(1, 12 / 14);
+      const m = new THREE.MeshStandardMaterial({ map: t.farbe, emissiveMap: t.leuchten, normalMap: t.relief, emissive: 0xffffff, emissiveIntensity: 1.25, roughness: 0.78, metalness: 0.05, color: [0xb6babd, 0xa9a49c, 0x99a2a8, 0xbdb7ad][nr] });
+      m.userData.kachel = 12;
+      this.fassaden[nr] = m;
+    }
+    return this.fassaden[nr];
   }
 
   // ================================================================ Himmel & Licht
   baueHimmelUndLicht() {
-    this.himmelBlitz = { value: 0 };
-    const himmel = new THREE.Mesh(
-      new THREE.SphereGeometry(450, 32, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: { blitz: this.himmelBlitz },
-        vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform float blitz; varying vec3 vP;
-          void main(){
-            float h = vP.y;
-            vec3 oben = vec3(0.09, 0.1, 0.115);
-            vec3 horizont = vec3(0.26, 0.28, 0.3);
-            vec3 c = mix(horizont, oben, smoothstep(-0.02, 0.5, h));
-            float wolken = sin(vP.x * 9.0 + vP.z * 4.0) * sin(vP.z * 7.0 - vP.x * 3.0) * 0.5 + 0.5;
-            c *= 0.85 + wolken * 0.2 * smoothstep(0.0, 0.3, h);
-            c += vec3(0.6, 0.65, 0.75) * blitz * smoothstep(-0.1, 0.4, h);
-            gl_FragColor = vec4(c, 1.0);
-          }`,
-      })
-    );
-    this.szene.add(himmel);
-    this.szene.fog = new THREE.FogExp2(0x353b42, 0.017);
+    // Tiefhängende Regenwolken über verschneiten Bergen (einmalig gebacken)
+    this.himmel = himmelBauen(this.spiel.renderer, {
+      oben: 0x3a444e, horizont: 0x7d8890, wolken: 0x8f9aa2, wolkenSchatten: 0x2b333b, deckung: 0.95,
+      berg: 0x2c343c, schnee: 0x9fb0bc, berghoehe: 0.17, dunst: 0.62,
+    });
+    this.himmelBlitz = this.himmel.blitz;
+    this.himmel.mesh.position.set(0, -8, -95);
+    this.szene.add(this.himmel.mesh);
+    this.szene.environment = this.himmel.umgebung;
+    this.szene.environmentIntensity = 0.8;
+    this.szene.fog = new THREE.FogExp2(0x4a555e, 0.0135);
+    STIMMUNG.nass.value = 1;
+    this.bild = { belichtung: 1.3, kontrast: 1.14, saettigung: 1.08, schatten: 0xe8f2ff, lichter: 0xfff4e6 };
 
-    this.hemi = new THREE.HemisphereLight(0x8a9aaa, 0x22262a, 0.75);
+    this.hemi = new THREE.HemisphereLight(0x8a9aaa, 0x22262a, 0.42);
     this.szene.add(this.hemi);
-    const sonne = new THREE.DirectionalLight(0xb8c8d8, 0.75);
+    const sonne = new THREE.DirectionalLight(0xb8c8d8, 1.15);
     sonne.position.set(-25, 40, 18);
     sonne.castShadow = true;
     sonne.shadow.mapSize.set(2048, 2048);
@@ -153,8 +157,10 @@ export class Level1 extends LevelBasis {
     kopf.position.set(x + seite * 1.2, hoehe - 0.05, z);
     this.szene.add(kopf);
     this.kollisionsBox(x - 0.2, 0, z - 0.2, x + 0.2, hoehe, z + 0.2);
+    this.hoefe.dazu(x + seite * 1.2, hoehe - 0.15, z, 0xffa040, 3, 0.4);
+    this.szene.add(lichtkegel(new THREE.Vector3(x + seite * 1.2, hoehe - 0.1, z), hoehe, 2.6, 0xffa040, 0.16));
     if (licht) {
-      const l = new THREE.PointLight(0xffa040, 14, 18, 1.7);
+      const l = new THREE.PointLight(0xffa040, 30, 20, 1.7);
       l.position.set(x + seite * 1.2, hoehe - 0.5, z);
       this.szene.add(l);
     }
@@ -186,14 +192,17 @@ export class Level1 extends LevelBasis {
       kante.receiveShadow = true;
       this.szene.add(kante);
     }
-    // Pfützen
-    const z = this.zufall;
-    for (let i = 0; i < 26; i++) {
-      const p = new THREE.Mesh(new THREE.CircleGeometry(0.6 + z() * 1.8, 20), this.M.pfuetze);
-      p.rotation.x = -Math.PI / 2;
-      p.scale.set(1, 0.4 + z() * 0.6, 1);
-      p.position.set((z() - 0.5) * 18, 0.014, 10 - z() * 105);
-      this.szene.add(p);
+    // Gehwege
+    for (const x of [-11.35, 11.35]) {
+      const weg = new THREE.Mesh(weltUV(new THREE.PlaneGeometry(3.5, 112), 3), this.M.gehweg);
+      weg.rotation.x = -Math.PI / 2;
+      weg.position.set(x, 0.014, -40);
+      weg.receiveShadow = true;
+      this.szene.add(weg);
+    }
+    // Gullydeckel
+    for (const [x, z] of [[-3, -3], [3.5, -26], [-2.4, -58], [4, -82]]) {
+      dazu(this.szene, new THREE.CylinderGeometry(0.42, 0.42, 0.03, 20), this.M.metallDunkel, x, 0.012, z, 0, 0, 0, false);
     }
   }
 
@@ -201,8 +210,9 @@ export class Level1 extends LevelBasis {
   gebaeude(x0, x1, z0, z1, hoehe, saat, kaputt = false) {
     const b = x1 - x0;
     const t = z0 - z1;
-    const m = this.block((x0 + x1) / 2, 0, (z0 + z1) / 2, b, hoehe, t, this.fassade(saat, t, hoehe));
+    const m = this.block((x0 + x1) / 2, 0, (z0 + z1) / 2, b, hoehe, t, this.fassade(saat));
     m.castShadow = true;
+    fassadenGliederung(this.szene, this.M, x0, x1, z0, z1, hoehe, x0 < 0 ? 1 : -1, this.zufall2);
     if (kaputt) {
       // Eingestürzte Oberkante
       const z = this.zufall;
@@ -234,22 +244,8 @@ export class Level1 extends LevelBasis {
 
   fahrzeug(x, z, drehung, { brennt = false, seite = false } = {}) {
     const M = this.M;
-    const g = new THREE.Group();
-    const lack = new THREE.MeshStandardMaterial({ color: [0x3a3e42, 0x5a4a32, 0x2a3438][Math.floor(this.zufall() * 3)], roughness: 0.4, metalness: 0.7 });
-    const rumpf = new THREE.Mesh(box(1.9, 0.7, 4.3, 0.2), lack);
-    rumpf.position.y = 0.6;
-    const kabine = new THREE.Mesh(box(1.7, 0.6, 2.2, 0.2), M.scheibe);
-    kabine.position.set(0, 1.2, -0.25);
-    g.add(rumpf, kabine);
-    for (const [wx, wz] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) {
-      const rad = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14), M.reifen);
-      rad.rotation.z = Math.PI / 2;
-      rad.position.set(wx, 0.38, wz);
-      g.add(rad);
-    }
-    const scheinwerfer = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.05), brennt ? M.orange : M.orangeSchwach);
-    scheinwerfer.position.set(0, 0.75, 2.16);
-    g.add(scheinwerfer);
+    const lack = new THREE.MeshStandardMaterial({ color: [0x4a5258, 0x7a5a34, 0x34505a][Math.floor(this.zufall() * 3)], roughness: 0.4, metalness: 0.7 });
+    const { gruppe: g, rumpf, kabine } = auto(M, lack, brennt ? M.orange : M.orangeSchwach);
     g.position.set(x, 0, z);
     g.rotation.y = drehung;
     if (seite) {
@@ -274,7 +270,7 @@ export class Level1 extends LevelBasis {
   }
 
   fels(x, z, groesse, kollision = true) {
-    const f = new THREE.Mesh(new THREE.DodecahedronGeometry(groesse, 0), this.M.fels);
+    const f = new THREE.Mesh(felsbrocken(groesse), this.M.fels);
     f.position.set(x, groesse * 0.45, z);
     f.rotation.set(this.zufall() * 3, this.zufall() * 3, this.zufall() * 3);
     f.scale.set(1, 0.7, 1.1);
@@ -294,10 +290,16 @@ export class Level1 extends LevelBasis {
   }
 
   ranke(x, y, z, laenge, drehung = 0) {
-    const r = new THREE.Mesh(new THREE.PlaneGeometry(0.6 + this.zufall() * 0.8, laenge), this.M.pflanze);
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(1.1 + this.zufall() * 0.8, laenge), this.M.pflanze);
     r.position.set(x, y - laenge / 2, z);
     r.rotation.y = drehung;
+    r.castShadow = true;
     this.szene.add(r);
+    // Zweite, versetzte Lage gibt dem Bewuchs Tiefe
+    const r2 = r.clone();
+    r2.position.y += 0.4;
+    r2.rotation.y += 0.5;
+    this.szene.add(r2);
   }
 
   baueStrasse() {
@@ -376,13 +378,39 @@ export class Level1 extends LevelBasis {
 
     this.vorrat(-10.5, -27);
     this.vorrat(9, -58);
+    this.strasseAusstatten();
+  }
+
+  // Reine Kulisse: Schutt, Fässer, Leitungen, Leuchtreklamen
+  strasseAusstatten() {
+    const M = this.M, z = this.zufall2, S = this.szene;
+    for (const [x, zz, r, n] of [[-12, -32, 2.2, 34], [12, -14, 2, 30], [-11.8, -51, 1.8, 26], [12.2, -36, 1.8, 24], [-12, -70, 1.5, 20], [11.6, -90, 1.8, 24], [-3, -46.6, 1.3, 16], [10.5, -45, 2, 26]]) schutt(S, M.schutt, M.metallDunkel, x, zz, r, n, z);
+    for (const [x, zz, l] of [[-12.3, 1, 0], [-12.2, 2, 0], [12.2, -5.5, 1], [-12.3, -58, 0], [-11.7, -58.7, 1], [12.3, -59, 0]]) fass(S, M.gelbBlech, M.metallDunkel, x, 0, zz, !!l);
+    // Quer gespannte Leitungen mit einzelnen Notlampen
+    for (const [zz, h] of [[-4, 11], [-22, 9.5], [-57, 10], [-86, 9]]) {
+      haengekabel(S, M.metallDunkel, [-13, h, zz], [13, h + 1.5, zz - 3], 1.8);
+      haengekabel(S, M.metallDunkel, [-13, h + 0.7, zz + 0.6], [13, h + 0.6, zz - 2], 2.4, 0.02);
+      dazu(S, new THREE.SphereGeometry(0.14, 10, 8), M.orange, 0, h - 1.2, zz - 1.5);
+      this.hoefe.dazu(0, h - 1.2, zz - 1.5, 0xffa040, 2.2, 0.35);
+    }
+    // Leuchtreklamen und Bänder an den Fronten
+    for (const [x, y, zz, h, mat, farbe] of [[-12.2, 7, -2, 4.5, M.tuerkis, 0x36e6e0], [12.2, 6.5, -22, 3.6, M.orange, 0xff9a30], [-12.2, 8, -60, 5, M.orange, 0xff9a30], [12.2, 8, -56, 4, M.tuerkis, 0x36e6e0], [-12.2, 6, -84, 3.6, M.rot, 0xff3020]]) {
+      const s = -Math.sign(x);
+      dazu(S, new THREE.BoxGeometry(1.0, h, 0.24), M.metallDunkel, x + s * 0.2, y, zz);
+      for (const k of [-1, 1]) dazu(S, new THREE.BoxGeometry(0.08, h * 0.84, 0.05), mat, x + s * (0.2 + k * 0.34), y, zz + 0.14, 0, 0, 0, false);
+      for (let i = 0; i < 4; i++) dazu(S, new THREE.BoxGeometry(0.34, 0.09, 0.05), mat, x + s * 0.2, y - h * 0.32 + i * h * 0.21, zz + 0.14, 0, 0, 0, false);
+      this.hoefe.dazu(x + s * 0.4, y, zz + 0.4, farbe, 5, 0.22);
+      const l = new THREE.PointLight(farbe, 16, 14, 1.7);
+      l.position.set(x + s * 1.6, y - 1.5, zz + 0.6);
+      S.add(l);
+    }
   }
 
   // ================================================================ Generatorhof
   baueGeneratorhof() {
     const M = this.M;
     this.block(32, 0, -73, 2, 10, 22, M.beton);
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(18, 22), new THREE.MeshStandardMaterial({ map: betonTextur(13), roughness: 0.3, metalness: 0.3 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(18, 22), new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(13), 2), roughness: 0.6, metalness: 0.05 }));
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(22, 0.011, -73);
     boden.receiveShadow = true;
@@ -451,7 +479,7 @@ export class Level1 extends LevelBasis {
   baueLeitstand() {
     const M = this.M;
     // Fassade mit Tor
-    const fassade = this.fassade(17, 22, 16);
+    const fassade = this.fassade(17);
     this.block(-14, 0, -97, 22, 16, 2, fassade);
     this.block(14, 0, -97, 22, 16, 2, fassade);
     this.block(0, 5, -97, 6, 11, 2, M.beton, false);
@@ -466,8 +494,7 @@ export class Level1 extends LevelBasis {
     this.tor1 = this.torBauen(0, -97, 6, 5);
 
     // Hallenwände
-    const wand = new THREE.MeshStandardMaterial({ map: betonTextur(19), roughness: 0.75 });
-    wand.map.repeat.set(6, 2);
+    const wand = new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(19), 2), roughness: 0.75 });
     this.block(-22, 0, -119, 2, 14, 44, wand);
     this.block(22, 0, -119, 2, 14, 44, wand);
     this.block(-13, 0, -141, 20, 14, 2, wand);
@@ -477,7 +504,7 @@ export class Level1 extends LevelBasis {
 
     const bodenTex = hallenbodenTextur();
     bodenTex.repeat.set(5, 5);
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), new THREE.MeshStandardMaterial({ map: bodenTex, roughness: 0.18, metalness: 0.4 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), new THREE.MeshStandardMaterial({ ...mitRelief(bodenTex, 3, 0.7), color: 0xb0b4b8, roughness: 0.42, metalness: 0.3 }));
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(0, 0.013, -119);
     boden.receiveShadow = true;
@@ -692,7 +719,7 @@ export class Level1 extends LevelBasis {
   // ================================================================ Vorplatz (Boss-Arena)
   baueVorplatz() {
     const M = this.M;
-    const wand = this.fassade(23, 60, 10);
+    const wand = this.fassade(23);
     this.block(-31, 0, -172, 2, 10, 62, wand);
     this.block(31, 0, -172, 2, 10, 62, wand);
     this.block(0, 0, -203, 64, 10, 2, wand);
@@ -701,7 +728,7 @@ export class Level1 extends LevelBasis {
 
     const bodenTex = betonTextur(27);
     bodenTex.repeat.set(12, 12);
-    const boden = new THREE.Mesh(new THREE.PlaneGeometry(60, 61), new THREE.MeshStandardMaterial({ map: bodenTex, color: 0x9aa0a6, roughness: 0.15, metalness: 0.45 }));
+    const boden = new THREE.Mesh(new THREE.PlaneGeometry(60, 61), new THREE.MeshStandardMaterial({ ...mitRelief(bodenTex, 3, 0.8), color: 0x9aa0a6, roughness: 0.6, metalness: 0.05 }));
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(0, 0.012, -172);
     boden.receiveShadow = true;
@@ -768,7 +795,10 @@ export class Level1 extends LevelBasis {
   baueHintergrund() {
     const M = this.M;
     // Glaskuppel-Gebäude hinter dem Vorplatz (wie im Konzeptbild)
-    const basis = new THREE.Mesh(new THREE.CylinderGeometry(19, 20, 9, 40), this.fassade(31, 60, 9));
+    const basisGeo = new THREE.CylinderGeometry(19, 20, 9, 40);
+    const basisUV = basisGeo.attributes.uv;
+    for (let i = 0; i < basisUV.count; i++) basisUV.setXY(i, basisUV.getX(i) * 10, basisUV.getY(i) * 0.8);
+    const basis = new THREE.Mesh(basisGeo, this.fassade(31));
     basis.position.set(-6, 4.5, -232);
     this.szene.add(basis);
     const kuppelMitte = new THREE.Vector3(-6, 9, -232);
@@ -784,27 +814,13 @@ export class Level1 extends LevelBasis {
     // Türme der Forschungsstadt
     const tuerme = [[30, -228, 8, 42], [44, -205, 10, 30], [-42, -214, 9, 36], [-40, -60, 10, 44], [42, -110, 12, 38], [-44, -140, 8, 50], [40, -20, 10, 32], [-38, 10, 9, 28]];
     tuerme.forEach(([x, z, b, h], i) => {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(b, h, b), this.fassade(40 + i, b, h));
+      const t = new THREE.Mesh(weltUV(new THREE.BoxGeometry(b, h, b), 12), this.fassade(40 + i));
       t.position.set(x, h / 2, z);
       this.szene.add(t);
       const antenne = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6, 6), M.metallDunkel);
       antenne.position.set(x, h + 3, z);
       this.szene.add(antenne);
     });
-    // Schneebedeckte Berge in der Ferne
-    const berg = new THREE.MeshStandardMaterial({ color: 0x2c3034, roughness: 1, flatShading: true });
-    const schnee = new THREE.MeshStandardMaterial({ color: 0x9aa4ac, roughness: 1, flatShading: true });
-    for (let i = 0; i < 9; i++) {
-      const x = -180 + i * 45 + (this.zufall() - 0.5) * 20;
-      const h = 60 + this.zufall() * 60;
-      const r = 40 + this.zufall() * 25;
-      const kegel = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), berg);
-      kegel.position.set(x, h / 2 - 5, -330 - this.zufall() * 40);
-      this.szene.add(kegel);
-      const kappe = new THREE.Mesh(new THREE.ConeGeometry(r * 0.32, h * 0.32, 7), schnee);
-      kappe.position.set(x, h - 5 - h * 0.16 + 0.5, kegel.position.z);
-      this.szene.add(kappe);
-    }
   }
 
   // ================================================================ Versorgung
@@ -913,6 +929,8 @@ export class Level1 extends LevelBasis {
   checkpointAnwenden(cp) {
     if (cp === 'start') return;
     for (const id of ['e1', 'e2', 'e3']) this.ausgeloest.add(id);
+    // Einführung nicht noch einmal abspielen
+    for (const h of ['sprung', 'zielen', 'waffen']) this.hinweiseGezeigt.add(h);
     this.generatorAn();
     this.torOeffnen(this.tor1, true);
     this.phase = 'eingang';
@@ -1075,6 +1093,7 @@ export class Level1 extends LevelBasis {
 
     // Umgebung
     this.regen.update(dt, this.spiel.kameraObjekt.position);
+    this.regen.hell.value = 0.75 + this.himmelBlitz.value * 2;
     this.gewitter.update(dt);
     this.vorraeteAktualisieren(dt, spieler);
     if (this.zufall() < dt * 18) {

@@ -6,8 +6,10 @@ import { Schachtjaeger } from './schachtjaeger.js';
 import { spiele, umgebungStarten, umgebungStoppen } from '../kern/audio.js';
 import {
   gitterbodenTextur, felsTextur, betonTextur, warnstreifenTextur, bildschirmTextur,
-  zufallsGenerator, punktTextur,
+  zufallsGenerator, punktTextur, paneelTextur, mitRelief,
 } from './texturen.js';
+import { innenUmgebung, weltUV, lichtkegel, Schwebeteilchen, tiefenNebel } from './grafik.js';
+import { dazu, fass, haengekabel, rohrbuendel } from './requisiten.js';
 
 // ---------------------------------------------------------------------------
 // LEVEL 3 – SCHWARZER SCHACHT  (Kapitel I – Der Abstieg)
@@ -52,6 +54,7 @@ export class Level3 extends LevelBasis {
     this.baueEbenen();
     this.bauePlattform();
     this.baueUntereStation();
+    this.ausstatten();
 
     this.begegnungen = {
       e1: () => [this.drohne(-6, 8, -14), this.drohne(8, 9, -22)],
@@ -81,16 +84,73 @@ export class Level3 extends LevelBasis {
     return -500;
   }
 
+  // Reine Kulisse und Stimmung – ohne Einfluss auf Laufwege
+  ausstatten() {
+    const M = this.M, S = this.szene, z = zufallsGenerator(808);
+    const oben = 40, unten = UNTEN - 6, hoehe = oben - unten, mitteY = (oben + unten) / 2;
+    // Rohr- und Kabeltrassen über die volle Schachthöhe
+    for (const [x, zz, a] of [[-29.2, -18, [0, 0, -1]], [-29.2, -62, [0, 0, -1]], [29.2, -8, [0, 0, -1]], [29.2, -54, [0, 0, -1]], [29.2, -84, [0, 0, -1]]]) {
+      rohrbuendel(S, M.metall, M.metallDunkel, 'y', x, mitteY, zz, hoehe, [0.42, 0.22, 0.22, 0.3], a);
+    }
+    rohrbuendel(S, M.metall, M.metallDunkel, 'y', 16, mitteY, -95, hoehe, [0.5, 0.25, 0.25], [1, 0, 0]);
+    // Ringanker: umlaufende Stahlträger gliedern den Schacht
+    for (let y = -84; y < 36; y += 15) {
+      for (const x of [-29.4, 29.4]) dazu(S, new THREE.BoxGeometry(0.9, 0.9, 100), M.metallDunkel, x, y, -46, 0, 0, 0, false);
+      dazu(S, new THREE.BoxGeometry(60, 0.9, 0.9), M.metallDunkel, 0, y, -95.2, 0, 0, 0, false);
+      for (let zz = -4; zz > -94; zz -= 18) for (const x of [-28.9, 28.9]) {
+        dazu(S, new THREE.BoxGeometry(0.12, 0.35, 1.1), M.notlicht, x, y, zz, 0, 0, 0, false);
+      }
+    }
+    // Lose Kabel hängen in den Schacht
+    for (let i = 0; i < 26; i++) {
+      const x = -24 + z() * 48, zz = -6 - z() * 84, y = 34 - z() * 12;
+      haengekabel(S, M.kabel, [x, y, zz], [x + (z() - 0.5) * 26, y - z() * 5, zz + (z() - 0.5) * 22], 3 + z() * 7, 0.05);
+    }
+    // Kabel und Leitungen in der oberen Halle
+    for (const x of [-4.4, -4.1, 4.2]) for (let zz = 38; zz > 6; zz -= 5) haengekabel(S, M.kabel, [x, 7.4, zz], [x, 7.4, zz - 5], 0.35 + z() * 0.4, 0.04);
+    rohrbuendel(S, M.metall, M.metallDunkel, 'z', -6.7, 3.4, 22, 34, [0.16, 0.1, 0.1], [0, 1, 0]);
+    for (const [x, y, zz, l] of [[-6.2, 0, 29, 0], [-5.6, 0, 28.3, 0], [6.1, 0, 10.4, 0], [-15, 0, 2.6, 0], [-14.2, 0, 3, 1], [12.8, 0, -31.6, 0], [14.6, -10, -49.4, 0], [-19, -10, -58.8, 0], [-27, -10, -43.2, 0]]) fass(S, M.gelbDunkel, M.metallDunkel, x, y, zz, !!l);
+    // Untere Station: Fässer, Rohre am Rand, Lichtkegel der Türme
+    for (const [x, zz, l] of [[-28.5, -20, 0], [-27.8, -20.8, 0], [28.6, -28, 0], [28, -90, 0], [-28, -92, 1], [5, 1.8, 0]]) fass(S, M.gelb, M.metallDunkel, x, UNTEN, zz, !!l);
+    for (const [x, zz] of [[-20, -32], [20, -30], [22, -86], [-22, -84]]) {
+      const sx = -Math.sign(x);
+      S.add(lichtkegel(new THREE.Vector3(x + sx * 4, UNTEN + 17.6, zz), 24, 7, 0x9ad0ff, 0.16, new THREE.Vector3(x + sx * 13, UNTEN, zz - Math.sign(zz + 58) * 12)));
+      this.hoefe.dazu(x + sx * 4, UNTEN + 17.7, zz, 0xa8d8ff, 5, 0.5);
+      dazu(S, new THREE.BoxGeometry(1.2, 0.4, 0.8), M.blau, x + sx * 4, UNTEN + 17.8, zz, 0, 0, 0, false);
+      const l = new THREE.PointLight(0x9ad0ff, 0, 34, 1.35);
+      l.position.set(x + sx * 7, UNTEN + 9, zz - Math.sign(zz + 58) * 5);
+      l.userData.staerke = 60;
+      S.add(l);
+      this.raumLichter.push(l);
+    }
+    // Blaue Lichtbänder werfen auch ohne Notstrom schwachen Schein in den Schacht
+    for (const [x, y, zz] of [[-26, 2, -10], [26, 2, -20], [-26, -6, -40], [26, -6, -66], [-14, UNTEN + 8, -90], [-26, UNTEN + 6, -40], [26, UNTEN + 6, -66], [0, 6.5, 1]]) {
+      const l = new THREE.PointLight(0x3a98ff, 34, 36, 1.35);
+      l.position.set(x, y, zz);
+      S.add(l);
+    }
+    // Restlicht der Bildschirme in der Halle – man soll den Weg zum Terminal sehen
+    for (const [x, zz] of [[4.6, 32], [4.6, 21], [-3.6, 22.5], [0, 37]]) {
+      const l = new THREE.PointLight(x < 0 ? 0xff5030 : 0x9ad0ff, x < 0 ? 9 : 16, 16, 1.5);
+      l.position.set(x, 2.8, zz);
+      S.add(l);
+    }
+    this.teilchen.push(
+      new Schwebeteilchen(S, { anzahl: 650, bereich: 30, farbe: 0x9ac8f0, groesse: 0.028, wind: [0.1, -0.25, 0.06], staerke: 0.55 }),
+      new Schwebeteilchen(S, { anzahl: 260, bereich: 30, farbe: 0xbfe0ff, groesse: 0.022, wind: [0, -7, 0], wirbel: 0, staerke: 0.5 })
+    );
+  }
+
   // ================================================================ Material
   material() {
     const gitter = gitterbodenTextur();
     this.M = {
-      deck: new THREE.MeshStandardMaterial({ map: gitter, color: 0xa8b0b8, roughness: 0.35, metalness: 0.65 }),
-      beton: new THREE.MeshStandardMaterial({ map: betonTextur(13), color: 0x8a9098, roughness: 0.85, metalness: 0.05 }),
-      fels: new THREE.MeshStandardMaterial({ map: felsTextur(61), color: 0x7a8088, roughness: 0.95 }),
+      deck: new THREE.MeshStandardMaterial({ ...mitRelief(gitter, 3), color: 0xa8b0b8, roughness: 0.35, metalness: 0.65 }),
+      beton: new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(13), 2), color: 0x8a9098, roughness: 0.85, metalness: 0.05 }),
+      fels: new THREE.MeshStandardMaterial({ ...mitRelief(felsTextur(61), 4), color: 0xaab4c0, roughness: 0.95 }),
       metall: new THREE.MeshStandardMaterial({ color: 0x5a5e62, roughness: 0.45, metalness: 0.8 }),
       metallDunkel: new THREE.MeshStandardMaterial({ color: 0x25282b, roughness: 0.5, metalness: 0.75 }),
-      container: new THREE.MeshStandardMaterial({ color: 0x3a3e42, roughness: 0.6, metalness: 0.6 }),
+      container: new THREE.MeshStandardMaterial({ ...mitRelief(paneelTextur(1), 3), color: 0x7a848c, roughness: 0.6, metalness: 0.6 }),
       gelb: new THREE.MeshStandardMaterial({ color: 0xb08a2a, roughness: 0.5, metalness: 0.5 }),
       gelbDunkel: new THREE.MeshStandardMaterial({ color: 0x6e5a28, roughness: 0.55, metalness: 0.5 }),
       warn: new THREE.MeshStandardMaterial({ map: warnstreifenTextur(), roughness: 0.6 }),
@@ -106,9 +166,13 @@ export class Level3 extends LevelBasis {
 
   // ================================================================ Licht
   baueLicht() {
-    this.szene.background = new THREE.Color(0x05080c);
-    this.szene.fog = new THREE.FogExp2(0x0a1620, 0.016);
-    this.hemi = new THREE.HemisphereLight(0x6a9ac8, 0x14100c, 0.18);
+    this.szene.background = new THREE.Color(0x0a1a28);
+    this.szene.fog = new THREE.FogExp2(0x0e2334, 0.016);
+    this.himmel = innenUmgebung(this.spiel.renderer, { oben: 0x16222e, wand: 0x0c141c, unten: 0x060a0e, band: 0x5ab4ff, helligkeit: 5, zweitband: 0x3a8ae0 });
+    this.szene.environment = this.himmel.umgebung;
+    this.szene.environmentIntensity = 0.9;
+    this.bild = { belichtung: 1.4, kontrast: 1.1, saettigung: 1.08, schatten: 0xe2efff, lichter: 0xfff4e6, vignette: 0.4 };
+    this.hemi = new THREE.HemisphereLight(0x6a9ac8, 0x14100c, 0.3);
     this.szene.add(this.hemi);
     // Kaltes Licht von der Schachtöffnung weit oben (für Schatten)
     const sonne = new THREE.DirectionalLight(0x8ab8e8, 0.35);
@@ -138,13 +202,7 @@ export class Level3 extends LevelBasis {
   // ================================================================ Bauhilfen
   boden(x0, x1, z0, z1, y, dicke = 0.6, mat = this.M.deck) {
     const b = Math.abs(x1 - x0), t = Math.abs(z1 - z0);
-    const material = mat.clone();
-    if (mat.map) {
-      material.map = mat.map.clone();
-      material.map.needsUpdate = true;
-      material.map.repeat.set(b / 6, t / 6);
-    }
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b, dicke, t), material);
+    const m = new THREE.Mesh(weltUV(new THREE.BoxGeometry(b, dicke, t), 6, (x0 + x1) / 2, 0, (z0 + z1) / 2), mat);
     m.position.set((x0 + x1) / 2, y - dicke / 2, (z0 + z1) / 2);
     m.receiveShadow = true;
     m.castShadow = true;
@@ -179,14 +237,11 @@ export class Level3 extends LevelBasis {
 
   felswand(x0, x1, z0, z1, y0, y1) {
     const b = Math.abs(x1 - x0), t = Math.abs(z1 - z0), h = y1 - y0;
-    const mat = this.M.fels.clone();
-    mat.map = this.M.fels.map.clone();
-    mat.map.needsUpdate = true;
-    mat.map.repeat.set(Math.max(b, t) / 14, h / 14);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), mat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), this.M.fels);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    m.receiveShadow = true;
     this.szene.add(m);
+    // Hallenwände ruhig, Schachtwände mit tiefem Relief
+    this.reliefDazu(m, this.M.fels, x0, x1, y0, y1, z0, z1, { ausschlag: h > 60 ? 1.5 : 0.45, kachel: 13 });
     this.kollisionsBox(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1));
     this.kameraObjekte.push(m);
     this.trefferObjekte.push(m);
@@ -220,6 +275,7 @@ export class Level3 extends LevelBasis {
     const l = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), this.M.notlicht);
     l.position.set(x, y, z);
     this.szene.add(l);
+    if (Math.max(b, h, t) >= 0.45) this.hoefe.dazu(x, y, z, 0xffa040, 1.5 + Math.max(b, t) * 0.5, 0.22);
     return l;
   }
 
@@ -669,6 +725,8 @@ export class Level3 extends LevelBasis {
     deckMat.map = M.deck.map.clone();
     deckMat.map.needsUpdate = true;
     deckMat.map.repeat.set(2, 2);
+    deckMat.normalMap = M.deck.normalMap.clone();
+    deckMat.normalMap.repeat.set(2, 2);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(breite, 0.6, tiefe), deckMat);
     deck.position.set(mitteX, -0.3, mitteZ);
     deck.receiveShadow = true;
@@ -1301,7 +1359,10 @@ export class Level3 extends LevelBasis {
     const l = this.lichtStufe;
     const flackern = l > 0 && l < 1 ? (Math.random() > 0.3 ? 1 : 0.2) : 1;
     this.M.notlicht.emissiveIntensity = (0.05 + l * 1.9) * flackern;
-    this.hemi.intensity = 0.18 + l * 0.32;
+    this.hemi.intensity = 0.34 + l * 0.3;
+    // Dunst sammelt sich unterhalb des Spielers und verliert sich in der Tiefe
+    tiefenNebel(p.y - 14, p.y - 62, 0x123a58, 0.8);
+    if (this.hoefe.pegel) this.hoefe.pegel.value = 0.3 + l * 0.7;
     this.sonne.intensity = 0.35 + l * 0.25;
     for (const r of this.raumLichter) r.intensity = r.userData.staerke * l * flackern;
     this.szene.fog.density = 0.016 - l * 0.004;

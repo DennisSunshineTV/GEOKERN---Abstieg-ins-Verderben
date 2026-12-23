@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { abschlussPass } from './nachbearbeitung.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Eingabe } from './eingabe.js';
 import { ThirdPersonKamera } from './kamera.js';
@@ -13,29 +13,37 @@ import { Level1 } from '../welt/level1.js';
 import { Level2 } from '../welt/level2.js';
 import { Level3 } from '../welt/level3.js';
 import { Level4 } from '../welt/level4.js';
+import { Level5 } from '../welt/level5.js';
+import { Level6 } from '../welt/level6.js';
+import { Level7 } from '../welt/level7.js';
 import { Hud } from '../ui/hud.js';
 import { SCHWIERIGKEITEN, LEVEL } from './daten.js';
+import { stimmungZuruecksetzen } from '../welt/grafik.js';
 
 // Alle spielbaren Level (weitere werden beim Levelaufbau ergänzt)
-const LEVELKLASSEN = { prolog: PrologLevel, 1: Level1, 2: Level2, 3: Level3, 4: Level4 };
+const LEVELKLASSEN = { prolog: PrologLevel, 1: Level1, 2: Level2, 3: Level3, 4: Level4, 5: Level5, 6: Level6, 7: Level7 };
 import { spielstand } from './speicher.js';
 
 // Zentrale Spielsteuerung: Renderer, Szene, Spielschleife und Levelwechsel.
 
+// automatik: Auflösung darf bei niedriger Bildrate sinken – nur in den sparsamen Stufen
 const QUALITAET = {
-  niedrig: { pixel: 0.75, schatten: false, bloom: false },
-  mittel: { pixel: 1, schatten: true, bloom: true },
-  hoch: { pixel: Math.min(window.devicePixelRatio, 2), schatten: true, bloom: true },
+  niedrig: { pixel: 0.75, schatten: false, bloom: false, lichter: 3, kanten: 0, karte: 1024, automatik: true },
+  mittel: { pixel: 1, schatten: true, bloom: true, lichter: 5, kanten: 2, karte: 2048, automatik: true },
+  hoch: { pixel: Math.min(window.devicePixelRatio, 2), schatten: true, bloom: true, lichter: 7, kanten: 4, karte: 2048, spiegel: true },
+  // Mindestens 1,5-fach überabgetastet, dazu 8x MSAA, doppelt feine Schatten und mehr echte Lichter
+  ultra: { pixel: Math.min(Math.max(window.devicePixelRatio, 1.5), 2), schatten: true, bloom: true, lichter: 12, kanten: 8, karte: 4096, spiegel: true },
 };
+const SONNE_VERSATZ = new THREE.Vector3(-25, 40, 18);
 
 export class Spiel {
   constructor(container) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.umgebung = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
@@ -43,7 +51,10 @@ export class Spiel {
     this.kamera = new ThirdPersonKamera(this.kameraObjekt);
     this.eingabe = new Eingabe(this.renderer.domElement);
     this.hud = new Hud();
-    this.uhr = new THREE.Clock();
+    this.uhr = new THREE.Timer();
+    this.dauer = 0;
+    this.aufloesung = 1; // dynamisch: 1 = volle Auflösung der gewählten Stufe
+    this.tempo = { zeit: 0, bilder: 0, ruhe: 2, vorher: 0, gesperrt: false };
 
     this.modus = 'menue'; // menue | spiel | pause | vorschau | ergebnis
     this.szene = null;
@@ -63,12 +74,25 @@ export class Spiel {
   }
 
   qualitaetSetzen(stufe) {
-    this.q = QUALITAET[stufe] || QUALITAET.hoch;
+    this.q = QUALITAET[stufe] || QUALITAET.ultra;
+    this.aufloesung = 1;
+    this.tempo.gesperrt = false;
+    this.tempo.vorher = 0;
     this.renderer.setPixelRatio(this.q.pixel);
     this.renderer.shadowMap.enabled = this.q.schatten;
     if (this.szene) this.szene.traverse((o) => o.material && (o.material.needsUpdate = true));
+    this.schattenkarteAnpassen();
     this.groesseAnpassen();
     this.composerBauen();
+  }
+
+  schattenkarteAnpassen() {
+    const schatten = this.level?.sonne?.shadow;
+    if (!schatten || schatten.mapSize.x === this.q.karte) return;
+    schatten.mapSize.set(this.q.karte, this.q.karte);
+    schatten.map?.dispose();
+    schatten.map = null;
+    schatten.needsUpdate = true;
   }
 
   groesseAnpassen() {
@@ -83,15 +107,30 @@ export class Spiel {
 
   composerBauen() {
     if (!this.szene) return;
-    this.composer?.dispose();
-    this.composer = new EffectComposer(this.renderer);
+    this.composerEntsorgen();
+    // Kantenglättung direkt im Szenenpuffer (die des Canvas greift hier nicht)
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.q.kanten }));
+    this.composer.renderTarget2.samples = 0; // Vollbildschritte brauchen keine Glättung
     this.composer.addPass(new RenderPass(this.szene, this.kameraObjekt));
     if (this.q.bloom) {
-      const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.3, 0.92);
+      const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.45, 0.9);
+      // Glühen in halber Auflösung: weicher und deutlich schneller
+      const groesse = bloom.setSize.bind(bloom);
+      bloom.setSize = (b, h) => groesse(b / 2, h / 2);
       this.composer.addPass(bloom);
     }
-    this.composer.addPass(new OutputPass());
+    this.abschluss = abschlussPass(this.level?.bild);
+    this.composer.addPass(this.abschluss);
+    this.renderer.setPixelRatio(this.q.pixel * this.aufloesung);
+    this.composer.setPixelRatio(this.q.pixel * this.aufloesung);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  composerEntsorgen() {
+    if (!this.composer) return;
+    for (const p of this.composer.passes) p.dispose?.();
+    this.composer.dispose();
+    this.composer = null;
   }
 
   // ------------------------------------------------------------ Level
@@ -99,12 +138,16 @@ export class Spiel {
     this.levelBeenden();
     const stand = spielstand();
     this.schwierigkeit = SCHWIERIGKEITEN[stand.schwierigkeit] || SCHWIERIGKEITEN.normal;
+    // Neues Level: wieder mit voller Auflösung beginnen, Anlaufruckler nicht mitmessen
+    if (levelId !== this.levelId) this.aufloesung = 1;
+    Object.assign(this.tempo, { zeit: 0, bilder: 0, ruhe: 3, vorher: 0, gesperrt: false });
     this.levelId = levelId;
     this.todGemeldet = false;
 
     this.szene = new THREE.Scene();
     this.szene.environment = this.umgebung;
     this.szene.environmentIntensity = 0.18;
+    stimmungZuruecksetzen();
     this.effekte = new Effekte(this.szene);
     const Klasse = LEVELKLASSEN[levelId] || PrologLevel;
     this.level = new Klasse(this.szene, this, checkpoint);
@@ -120,6 +163,8 @@ export class Spiel {
     this.kamera.kollisionsObjekte = this.level.kameraObjekte;
     this.level.kamera = this.kamera;
 
+    this.schattenkarteAnpassen();
+    this.level.grafikFertigstellen(this.q);
     this.composerBauen();
     this.hud.zeigen(true);
     this.modus = 'spiel';
@@ -131,11 +176,16 @@ export class Spiel {
   levelBeenden() {
     if (!this.szene) return;
     this.level?.entsorgen?.();
+    this.level?.grafikEntsorgen();
+    this.composerEntsorgen();
+    this.renderer.setPixelRatio(this.q.pixel); // Menü und Charakterbildschirm immer scharf
     this.szene.traverse((o) => {
       o.geometry?.dispose();
+      if (o.isInstancedMesh || o.isLight) o.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
         m.map?.dispose();
         m.emissiveMap?.dispose();
+        m.normalMap?.dispose();
         m.dispose();
       });
     });
@@ -157,7 +207,7 @@ export class Spiel {
     this.modus = 'spiel';
     this.eingabe.aktiv = true;
     this.eingabe.sperren();
-    this.uhr.getDelta();
+    this.uhr.update();
   }
 
   zumMenue() {
@@ -176,6 +226,7 @@ export class Spiel {
 
   // ------------------------------------------------------------ Schleife
   schleife() {
+    this.uhr.update();
     const dt = Math.min(this.uhr.getDelta(), 1 / 20);
 
     if (this.modus === 'vorschau' && this.vorschau) {
@@ -198,12 +249,8 @@ export class Spiel {
       this.hud.update(dt, this.spieler, this.level);
 
       // Schatten folgen dem Spieler
-      const s = this.level.sonne;
-      if (s) {
-        s.target.position.copy(this.spieler.position);
-        s.position.copy(this.spieler.position).add(new THREE.Vector3(-25, 40, 18));
-        s.target.updateMatrixWorld();
-      }
+      if (this.level.sonne) this.sonneNachfuehren(this.level.sonne);
+      this.level.grafikUpdate(dt, this.spieler, this.kameraObjekt);
 
       if (this.spieler.tot && !this.todGemeldet) {
         this.todGemeldet = true;
@@ -218,6 +265,59 @@ export class Spiel {
       if (!this.spieler.tot) this.todGemeldet = false;
     }
     this.eingabe.frameEnde();
+    this.dauer += dt;
+    this.abschluss.uniforms.zeit.value = this.dauer;
     this.composer.render(dt);
+    if (this.q.automatik && this.modus === 'spiel') this.aufloesungAnpassen(this.uhr.getDelta());
+  }
+
+  // Läuft das Spiel zu langsam, sinkt die Renderauflösung stufenweise (das HUD
+  // bleibt scharf). Bringt eine Stufe nichts, bremst nicht die Grafikkarte –
+  // dann wird sie zurückgenommen und die Automatik ruht.
+  aufloesungAnpassen(dt) {
+    const t = this.tempo;
+    if (t.gesperrt || dt > 0.25) return;
+    if (t.ruhe > 0) {
+      t.ruhe -= dt;
+      return;
+    }
+    t.zeit += dt;
+    t.bilder++;
+    if (t.zeit < 2) return;
+    const mittel = t.zeit / t.bilder;
+    t.zeit = t.bilder = 0;
+    const setzen = (a) => {
+      this.aufloesung = a;
+      this.renderer.setPixelRatio(this.q.pixel * a);
+      this.composer.setPixelRatio(this.q.pixel * a);
+      t.ruhe = 0.5;
+    };
+    if (t.vorher && mittel > t.vorher * 0.95) {
+      setzen(Math.min(1, this.aufloesung + 0.12));
+      t.gesperrt = true;
+      return;
+    }
+    t.vorher = 0;
+    if (mittel > 1 / 42 && this.aufloesung > 0.65) {
+      t.vorher = mittel;
+      setzen(this.aufloesung - 0.12);
+    }
+  }
+
+  // Der Schattenbereich folgt dem Spieler in ganzen Schattenpixeln –
+  // sonst flimmern die Schattenkanten beim Laufen.
+  sonneNachfuehren(s) {
+    const z = SONNE_VERSATZ.clone().normalize();
+    const x = new THREE.Vector3(0, 1, 0).cross(z).normalize();
+    const y = z.clone().cross(x);
+    const k = s.shadow.camera;
+    const raster = (k.right - k.left) / s.shadow.mapSize.x;
+    const p = this.spieler.position;
+    const a = p.dot(x), b = p.dot(y);
+    s.target.position.copy(p).addScaledVector(x, Math.round(a / raster) * raster - a).addScaledVector(y, Math.round(b / raster) * raster - b);
+    s.position.copy(s.target.position).add(SONNE_VERSATZ);
+    s.target.updateMatrixWorld();
+    // Tief im Berg trägt die Sonne nichts bei – Schatten dann nicht neu zeichnen
+    s.shadow.autoUpdate = s.intensity > 0.1 || !s.shadow.map;
   }
 }

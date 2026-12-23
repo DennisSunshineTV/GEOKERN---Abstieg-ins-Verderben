@@ -32,7 +32,7 @@ function teil(eltern, geo, material, x = 0, y = 0, z = 0) {
   return m;
 }
 
-class Feind {
+export class Feind {
   constructor(level, ort, { leben, gruppeId = null, radius = 0.6 }) {
     this.level = level;
     this.gruppeId = gruppeId;

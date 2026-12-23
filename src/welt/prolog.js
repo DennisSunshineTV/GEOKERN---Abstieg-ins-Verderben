@@ -3,6 +3,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { spiele } from '../kern/audio.js';
 import { PROLOG } from '../kern/daten.js';
 import { LevelBasis } from './levelBasis.js';
+import { himmelBauen, weltUV, felsbrocken, lichtkegel, Schwebeteilchen } from './grafik.js';
+import { betonTextur, paneelTextur, felsTextur, mitRelief, warnstreifenTextur, zufallsGenerator } from './texturen.js';
+import { dazu, fass, haengekabel, rohrbuendel } from './requisiten.js';
 
 // ---------------------------------------------------------------------------
 // Prolog – Einsatzbasis Tiefschacht.
@@ -60,29 +63,7 @@ function rissTextur(groesse = 1024, leuchtend = false) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(7, 7);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function warnstreifenTextur() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 32;
-  const g = c.getContext('2d');
-  g.fillStyle = '#1a1a1a';
-  g.fillRect(0, 0, 256, 32);
-  g.fillStyle = '#c98a1e';
-  for (let x = -32; x < 256; x += 32) {
-    g.beginPath();
-    g.moveTo(x, 32);
-    g.lineTo(x + 16, 0);
-    g.lineTo(x + 32, 0);
-    g.lineTo(x + 16, 32);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -99,10 +80,12 @@ export class PrologLevel extends LevelBasis {
     this.spawnGier = Math.PI;
 
     this.material = {
-      metall: new THREE.MeshStandardMaterial({ color: 0x4a4d50, roughness: 0.5, metalness: 0.75 }),
+      metall: new THREE.MeshStandardMaterial({ color: 0x6a6d70, roughness: 0.5, metalness: 0.75 }),
       metallDunkel: new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6, metalness: 0.7 }),
-      beton: new THREE.MeshStandardMaterial({ color: 0x34312d, roughness: 0.92, metalness: 0.05 }),
-      container: new THREE.MeshStandardMaterial({ color: 0x5c3a22, roughness: 0.7, metalness: 0.5 }),
+      beton: new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(5), 2), color: 0x8a8078, roughness: 0.92, metalness: 0.05 }),
+      fels: new THREE.MeshStandardMaterial({ color: 0x4a3a32, roughness: 0.95, flatShading: true }),
+      fass: new THREE.MeshStandardMaterial({ color: 0x9a5a22, roughness: 0.55, metalness: 0.5 }),
+      container: new THREE.MeshStandardMaterial({ ...mitRelief(paneelTextur(4), 3), color: 0xb06a3a, roughness: 0.7, metalness: 0.5 }),
       warn: new THREE.MeshStandardMaterial({ map: warnstreifenTextur(), roughness: 0.6, metalness: 0.3 }),
       tuerkis: new THREE.MeshStandardMaterial({ color: 0x1fb8b2, emissive: 0x22d8d2, emissiveIntensity: 1.3 }),
       orange: new THREE.MeshStandardMaterial({ color: 0xe06010, emissive: 0xff6a10, emissiveIntensity: 1.6 }),
@@ -116,7 +99,10 @@ export class PrologLevel extends LevelBasis {
     this.baueTerminal();
     this.baueLavaspalt();
     this.baueAsche();
+    this.baueKulisse();
     this.erzeugeDrohnen();
+    for (const o of [...this.deckel, ...this.drohnen.map((d) => d.gruppe), this.glut, this.spalt]) o.userData.dynamisch = true;
+    this.statischZusammenfassen();
   }
 
   get auftrag() {
@@ -130,42 +116,21 @@ export class PrologLevel extends LevelBasis {
 
   // ---------------------------------------------------------------- Aufbau
   baueHimmel() {
-    const himmel = new THREE.Mesh(
-      new THREE.SphereGeometry(400, 32, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `varying vec3 vP;
-          void main(){
-            float h = vP.y;
-            vec3 oben = vec3(0.02, 0.025, 0.035);
-            vec3 horizont = vec3(0.32, 0.09, 0.03);
-            vec3 c = mix(horizont, oben, smoothstep(-0.05, 0.45, h));
-            float glut = pow(max(0.0, 1.0 - abs(h + 0.02) * 6.0), 3.0) * (0.6 + 0.4 * sin(atan(vP.z, vP.x) * 3.0));
-            c += vec3(0.5, 0.16, 0.03) * glut;
-            gl_FragColor = vec4(c, 1.0);
-          }`,
-      })
-    );
-    this.szene.add(himmel);
-    this.szene.fog = new THREE.FogExp2(0x1a0f0a, 0.018);
+    // Rauchverhangener Abendhimmel über glühenden Vulkanketten
+    this.himmel = himmelBauen(this.spiel.renderer, {
+      oben: 0x0c1018, horizont: 0x8a4224, wolken: 0x6e4030, wolkenSchatten: 0x120e12, deckung: 0.72,
+      sonne: [0.25, 0.05, -1], sonnenFarbe: 0xc8652a, berg: 0x1c1311, berghoehe: 0.2, dunst: 0.5, glutrisse: 1,
+    });
+    this.himmel.mesh.position.set(0, -6, -8);
+    this.szene.add(this.himmel.mesh);
+    this.szene.environment = this.himmel.umgebung;
+    this.szene.environmentIntensity = 0.75;
+    this.szene.fog = new THREE.FogExp2(0x3a1a10, 0.0125);
+    this.bild = { belichtung: 1.3, kontrast: 1.12, saettigung: 0.94, schatten: 0xeef2ff, lichter: 0xfff0e0 };
 
-    // Ferne Berge / Vulkane als Silhouetten
-    const bergMat = new THREE.MeshStandardMaterial({ color: 0x120d0b, roughness: 1 });
-    for (let i = 0; i < 22; i++) {
-      const w = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
-      const r = 140 + Math.random() * 60;
-      const h = 20 + Math.random() * 45;
-      const berg = new THREE.Mesh(new THREE.ConeGeometry(25 + Math.random() * 30, h, 7), bergMat);
-      berg.position.set(Math.cos(w) * r, h / 2 - 2, Math.sin(w) * r);
-      this.szene.add(berg);
-    }
-
-    const hemi = new THREE.HemisphereLight(0x5a6a7a, 0x3a1a0a, 0.4);
+    const hemi = new THREE.HemisphereLight(0x6a8098, 0x4a2a1a, 0.9);
     this.szene.add(hemi);
-    const sonne = new THREE.DirectionalLight(0xffc89a, 1.3);
+    const sonne = new THREE.DirectionalLight(0xffc89a, 2.2);
     sonne.position.set(-25, 40, 18);
     sonne.castShadow = true;
     sonne.shadow.mapSize.set(2048, 2048);
@@ -193,7 +158,7 @@ export class PrologLevel extends LevelBasis {
     this.trefferObjekte.push(boden);
 
     // Betonplatte der Basis
-    const platte = new THREE.Mesh(new THREE.BoxGeometry(46, 0.1, 64), this.material.beton);
+    const platte = new THREE.Mesh(weltUV(new THREE.BoxGeometry(46, 0.1, 64), 6), this.material.beton);
     platte.position.set(0, 0.0, -8);
     platte.receiveShadow = true;
     this.szene.add(platte);
@@ -326,7 +291,9 @@ export class PrologLevel extends LevelBasis {
       const lampe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.15, 0.3), M.tuerkis);
       lampe.position.set(x, 6, z);
       this.szene.add(lampe);
-      const l = new THREE.PointLight(0x36e6e0, 6, 14, 1.8);
+      this.hoefe.dazu(x, 6, z, 0x36e6e0, 3, 0.35);
+      this.szene.add(lichtkegel(new THREE.Vector3(x, 5.9, z), 6, 2.4, 0x36e6e0, 0.13));
+      const l = new THREE.PointLight(0x36e6e0, 14, 16, 1.8);
       l.position.set(x, 5.6, z);
       this.szene.add(l);
     }
@@ -423,25 +390,32 @@ export class PrologLevel extends LevelBasis {
   }
 
   baueAsche() {
-    const n = 1200;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 80;
-      pos[i * 3 + 1] = Math.random() * 25;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 80;
+    this.teilchen.push(
+      new Schwebeteilchen(this.szene, { anzahl: 500, bereich: 34, farbe: 0xff8a3a, groesse: 0.045, wind: [0.7, 0.35, 0.3], wirbel: 0.8, staerke: 0.95, funkeln: 1 }),
+      new Schwebeteilchen(this.szene, { anzahl: 700, bereich: 34, farbe: 0x8a7a70, groesse: 0.05, wind: [0.9, -0.5, 0.3], wirbel: 0.5, staerke: 0.4, additiv: false })
+    );
+  }
+
+  // Kulisse rund um die Betonplatte
+  baueKulisse() {
+    const M = this.material, S = this.szene, z = zufallsGenerator(99);
+    for (let i = 0; i < 46; i++) {
+      const w = z() * 6.28, r = 40 + z() * 60, g = 1 + z() * z() * 7;
+      dazu(S, felsbrocken(g), M.fels, Math.cos(w) * r, g * 0.25, -8 + Math.sin(w) * r * 1.1, z() * 3, z() * 3, 0);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const punkt = document.createElement('canvas');
-    punkt.width = punkt.height = 32;
-    const pg = punkt.getContext('2d');
-    const verlauf = pg.createRadialGradient(16, 16, 0, 16, 16, 16);
-    verlauf.addColorStop(0, 'rgba(255,255,255,1)');
-    verlauf.addColorStop(1, 'rgba(255,255,255,0)');
-    pg.fillStyle = verlauf;
-    pg.fillRect(0, 0, 32, 32);
-    this.asche = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff9a50, map: new THREE.CanvasTexture(punkt), size: 0.07, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.szene.add(this.asche);
+    // Pfeiler und Lichtbänder gliedern die Umfassungsmauer
+    for (let i = -36; i <= 20; i += 8) for (const x of [-22.4, 22.4]) {
+      dazu(S, new THREE.BoxGeometry(0.7, 3.8, 1), M.metall, x, 1.9, i);
+      dazu(S, new THREE.BoxGeometry(0.08, 0.12, 3), M.orange, x - Math.sign(x) * 0.12, 2.5, i + 4, 0, 0, 0, false);
+    }
+    for (let x = -18; x <= 18; x += 9) dazu(S, new THREE.BoxGeometry(1, 3.8, 0.7), M.metall, x, 1.9, 23.4);
+    rohrbuendel(S, M.metall, M.metallDunkel, 'z', -22.1, 0.4, -8, 58, [0.16, 0.11, 0.11], [0, 1, 0]);
+    rohrbuendel(S, M.metall, M.metallDunkel, 'z', 22.1, 0.4, -8, 58, [0.2, 0.11], [0, 1, 0]);
+    for (const [x, zz, l] of [[-19, 12, 0], [-18.2, 12.6, 0], [-18.9, 13.2, 1], [19, -4, 0], [18.4, -3.2, 0], [-19.5, -28, 0], [19.4, -34, 1]]) fass(S, M.fass, M.metallDunkel, x, 0.05, zz, !!l);
+    for (const [a, b] of [[[-18, 6, 18], [-18, 6, -20]], [[18, 6, 2], [18, 6, -28]], [[-8, 6, 20], [-18, 6, 18]]]) haengekabel(S, M.metallDunkel, a, b, 1.6);
+    // Bohrgestänge im Turm
+    dazu(S, new THREE.CylinderGeometry(0.35, 0.35, 18, 12), M.metall, SCHACHT.x, 12, SCHACHT.z);
+    for (let h = 5; h < 20; h += 3) dazu(S, new THREE.TorusGeometry(0.42, 0.1, 6, 16), M.warn, SCHACHT.x, h, SCHACHT.z, Math.PI / 2);
   }
 
   // ---------------------------------------------------------------- Drohnen
@@ -543,8 +517,10 @@ export class PrologLevel extends LevelBasis {
     this.basisUpdate(dt, spieler);
 
     // Umgebung
-    this.asche.rotation.y += dt * 0.01;
-    this.asche.position.y = Math.sin(t * 0.2) * 0.5;
+    if (this.spruch && (this.spruch.t -= dt) <= 0) {
+      if (!spieler.tot) this.spruch.fn();
+      this.spruch = null;
+    }
     this.bodenMaterial.emissiveIntensity = 1.4 + Math.sin(t * 0.7) * 0.4;
     this.spaltLicht.intensity = 12 + Math.sin(t * 5) * 2 + Math.sin(t * 13) * 1;
     this.warnLicht.intensity = this.phase === 'oeffnen' || this.phase === 'offen' ? 0 : (Math.sin(t * 4) > 0 ? 8 : 0);
@@ -589,8 +565,6 @@ export class PrologLevel extends LevelBasis {
 
   start(spieler) {
     this.funk('EINSATZLEITUNG', 'Agent Rhyl, bevor Sie in den Schacht steigen, muss Ihr Kampfanzug kalibriert werden. Zerstören Sie die Trainingsdrohnen.');
-    setTimeout(() => {
-      if (!spieler.tot) this.funk('TAVEN RHYL', 'Kalibrieren. Mein Lieblingswort – direkt nach „Papierkram“.');
-    }, 6500);
+    this.spruch = { t: 6.5, fn: () => this.funk('TAVEN RHYL', 'Kalibrieren. Mein Lieblingswort – direkt nach „Papierkram“.') };
   }
 }

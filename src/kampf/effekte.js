@@ -50,8 +50,9 @@ export class Effekte {
     this.spurGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
 
     // Licht-Pool (für Mündungsfeuer und Explosionen)
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xffa040, 0, 8, 2);
+      l.userData.pool = true; // immer aktiv, nicht vom Licht-Pool verwaltet
       l.userData.leben = 0;
       szene.add(l);
       this.lichter.push(l);
@@ -74,7 +75,7 @@ export class Effekte {
     l.color.set(farbe);
     l.intensity = staerke;
     l.distance = reichweite;
-    l.userData = { leben: dauer, max: dauer, staerke };
+    l.userData = { pool: true, leben: dauer, max: dauer, staerke };
   }
 
   spur(von, bis, tuerkis = false) {

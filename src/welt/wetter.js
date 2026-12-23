@@ -1,60 +1,71 @@
 import * as THREE from 'three';
 import { spiele } from '../kern/audio.js';
 
-// Starkregen (Regenstriche um die Kamera) und Gewitterblitze.
+// Starkregen (Regenstriche um die Kamera), Aufschläge am Boden, Gewitterblitze.
+// Die Bewegung rechnet vollständig die Grafikkarte.
 
 export class Regen {
-  constructor(szene, { anzahl = 4500, bereich = 34, hoehe = 22, tempo = 26 } = {}) {
-    this.bereich = bereich;
-    this.hoehe = hoehe;
-    this.tempo = tempo;
-    this.anzahl = anzahl;
-    const pos = new Float32Array(anzahl * 6);
-    this.versatz = new Float32Array(anzahl * 3);
+  constructor(szene, { anzahl = 5200, bereich = 34, hoehe = 22, tempo = 26, boden = 0, spritzer = 900 } = {}) {
+    const pos = new Float32Array(anzahl * 6), ende = new Float32Array(anzahl * 2);
     for (let i = 0; i < anzahl; i++) {
-      this.versatz[i * 3] = (Math.random() - 0.5) * bereich;
-      this.versatz[i * 3 + 1] = Math.random() * hoehe;
-      this.versatz[i * 3 + 2] = (Math.random() - 0.5) * bereich;
+      const p = [Math.random() * bereich, Math.random() * hoehe, Math.random() * bereich];
+      pos.set(p, i * 6);
+      pos.set(p, i * 6 + 3);
+      ende[i * 2 + 1] = 0.5 + Math.random() * 0.7;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.linien = new THREE.LineSegments(
-      geo,
-      new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0.35, depthWrite: false })
-    );
+    geo.setAttribute('ende', new THREE.BufferAttribute(ende, 1));
+    this.zeit = { value: 0 };
+    this.mitte = { value: new THREE.Vector3() };
+    this.hell = { value: 1 };
+    const gemeinsam = { zeit: this.zeit, mitte: this.mitte, hell: this.hell, bereich: { value: bereich }, hoehe: { value: hoehe } };
+    this.linien = new THREE.LineSegments(geo, new THREE.ShaderMaterial({
+      uniforms: { ...gemeinsam, wind: { value: new THREE.Vector3(1.8, -tempo, 0.8) } },
+      vertexShader: `attribute float ende; uniform float zeit, bereich, hoehe; uniform vec3 mitte, wind; varying float vA;
+        void main(){
+          vec3 b = vec3(bereich, hoehe, bereich);
+          vec3 p = mod(position + wind * zeit - mitte, b) - b * .5 + mitte + vec3(0., 4., 0.);
+          float d = distance(p.xz, mitte.xz);
+          p -= wind * .021 * ende;
+          vA = (ende > 0. ? .06 : .5) * smoothstep(bereich * .5, bereich * .3, d) * smoothstep(.3, 2., d);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        }`,
+      fragmentShader: 'uniform float hell; varying float vA; void main(){ gl_FragColor = vec4(vec3(.62,.7,.78) * hell, vA); }',
+      transparent: true, depthWrite: false,
+    }));
     this.linien.frustumCulled = false;
     szene.add(this.linien);
-    this.wind = new THREE.Vector3(1.8, 0, 0.8);
+
+    // Aufschlagende Tropfen als kurz aufblitzende Ringe
+    const sp = new Float32Array(spritzer * 3);
+    for (let i = 0; i < spritzer; i++) sp.set([Math.random() * 26, Math.random(), Math.random() * 26], i * 3);
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    this.spritzer = new THREE.Points(sg, new THREE.ShaderMaterial({
+      uniforms: { ...gemeinsam, boden: { value: boden } },
+      vertexShader: `uniform float zeit, boden; uniform vec3 mitte; varying float vT; varying float vA;
+        void main(){
+          float t = zeit * 2.6 + position.y * 17.;
+          vT = fract(t);
+          vec2 q = position.xz + fract(sin(floor(t) * vec2(12.9, 78.2) + position.y * 91.) * 43758.5) * 26.;
+          q = mod(q - mitte.xz, 26.) - 13. + mitte.xz;
+          vec4 mv = viewMatrix * vec4(q.x, boden + .03, q.y, 1.);
+          vA = (1. - vT) * smoothstep(13., 7., distance(q, mitte.xz));
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (.04 + vT * .1) * projectionMatrix[1][1] * 500. / max(-mv.z, 1.);
+        }`,
+      fragmentShader: `uniform float hell; varying float vT; varying float vA;
+        void main(){ vec2 p = (gl_PointCoord - .5) * vec2(2., 5.); float r = length(p); float ring = smoothstep(.28, .0, abs(r - .7)); gl_FragColor = vec4(vec3(.65,.72,.8) * hell, ring * vA * .2); }`,
+      transparent: true, depthWrite: false,
+    }));
+    this.spritzer.frustumCulled = false;
+    szene.add(this.spritzer);
   }
 
   update(dt, mitte) {
-    const p = this.linien.geometry.attributes.position.array;
-    const b = this.bereich;
-    const fall = this.tempo * dt;
-    const laenge = 0.55;
-    const wx = (this.wind.x / this.tempo) * laenge;
-    const wz = (this.wind.z / this.tempo) * laenge;
-    for (let i = 0; i < this.anzahl; i++) {
-      const o = i * 3;
-      this.versatz[o + 1] -= fall;
-      this.versatz[o] += this.wind.x * dt;
-      this.versatz[o + 2] += this.wind.z * dt;
-      if (this.versatz[o + 1] < -2) {
-        this.versatz[o + 1] += this.hoehe;
-        this.versatz[o] = (Math.random() - 0.5) * b;
-        this.versatz[o + 2] = (Math.random() - 0.5) * b;
-      }
-      // Position relativ zur Kamera, in einem wandernden Gitter verankert
-      let x = this.versatz[o] + mitte.x;
-      let z = this.versatz[o + 2] + mitte.z;
-      x = mitte.x + ((((x - mitte.x) % b) + b * 1.5) % b) - b / 2;
-      z = mitte.z + ((((z - mitte.z) % b) + b * 1.5) % b) - b / 2;
-      const y = this.versatz[o + 1] + mitte.y - 4;
-      const k = i * 6;
-      p[k] = x; p[k + 1] = y; p[k + 2] = z;
-      p[k + 3] = x - wx; p[k + 4] = y + laenge; p[k + 5] = z - wz;
-    }
-    this.linien.geometry.attributes.position.needsUpdate = true;
+    this.zeit.value += dt;
+    this.mitte.value.copy(mitte);
   }
 }
 

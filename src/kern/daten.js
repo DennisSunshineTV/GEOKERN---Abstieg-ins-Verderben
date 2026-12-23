@@ -38,6 +38,24 @@ const AUSGEARBEITET = {
     umgebung: 'Riesiges unterirdisches Bergwerk mit Förderanlagen, Gesteinskammern, schweren Abbaugeräten und dunklen Tunneln.',
     spielbar: true,
   },
+  5: {
+    titel: 'Verlorene Station',
+    boss: 'Sentinel IX',
+    umgebung: 'Verlassenes unterirdisches Forschungslabor mit beschädigten Serverräumen, Beobachtungskammern und Sicherheitsschleusen.',
+    spielbar: true,
+  },
+  6: {
+    titel: 'Kristallabgrund',
+    boss: 'Kristallwächter',
+    umgebung: 'Gewaltiges natürliches Höhlensystem mit leuchtenden Energiekristallen, unterirdischen Flüssen und Forschungsplattformen.',
+    spielbar: true,
+  },
+  7: {
+    titel: 'Flutkammer',
+    boss: 'Hydrobestie',
+    umgebung: 'Überflutete Forschungsanlage mit Wasserkanälen, Pumpstationen, Schleusentoren und beweglichen Plattformen.',
+    spielbar: true,
+  },
 };
 
 // 5 Kapitel × 4 Level = 20 Level, durchgehend nummeriert (Level 1–20).

@@ -6,7 +6,10 @@ import { Felsbrecher } from './felsbrecher.js';
 import { spiele, umgebungStarten, umgebungStoppen } from '../kern/audio.js';
 import {
   gitterbodenTextur, felsTextur, betonTextur, warnstreifenTextur, bildschirmTextur, kettenTextur, zufallsGenerator,
+  paneelTextur, mitRelief,
 } from './texturen.js';
+import { innenUmgebung, weltUV, felsbrocken, felsRelief, lichtkegel, Schwebeteilchen, tiefenNebel } from './grafik.js';
+import { dazu, fass, haengekabel, rohrbuendel, schutt } from './requisiten.js';
 
 // ---------------------------------------------------------------------------
 // LEVEL 4 – UNTER DER WELT  (Kapitel I – Der Abstieg, Kapitelabschluss)
@@ -31,6 +34,7 @@ export class Level4 extends LevelBasis {
   constructor(szene, spiel, checkpoint = 'start') {
     super(szene, spiel, checkpoint);
     this.titel = 'Level 4 – Unter der Welt';
+    this.sichtweite = 150;
     this.phase = 'erkunden';
     this.spawn = new THREE.Vector3(0, 0, 28);
     this.spawnGier = Math.PI;
@@ -56,6 +60,7 @@ export class Level4 extends LevelBasis {
     this.baueKammer();
     this.baueBarriere();
     this.baueArena();
+    this.ausstatten();
 
     this.begegnungen = {
       e1: () => [this.spaeher(-3, -34, 0), this.spaeher(4, -30, 0), this.drohne(0, 6, -20)],
@@ -104,22 +109,102 @@ export class Level4 extends LevelBasis {
     return this.platten[ring * SEKTOREN + sektor];
   }
 
+  // Reine Kulisse und Stimmung – ohne Einfluss auf Laufwege
+  ausstatten() {
+    const M = this.M, S = this.szene, z = zufallsGenerator(909), K = KAMMER;
+    // Zerklüftete Decken mit Tropfsteinen
+    const tropfen = (n, x0, x1, z0, z1, y, max) => {
+      for (let i = 0; i < n; i++) {
+        const h = 1.2 + z() * z() * max;
+        dazu(S, new THREE.ConeGeometry(0.3 + h * 0.13, h, 7), M.fels, x0 + z() * (x1 - x0), y - h / 2 + 0.8, z0 + z() * (z1 - z0), Math.PI, z() * 6, 0, false);
+      }
+    };
+    tropfen(50, -22, 22, -38, 34, 27.6, 7);
+    tropfen(80, -44, 44, -220, -112, 33.6, 10);
+    tropfen(46, -34, 34, -328, -264, 39.6, 11);
+    // Geröll am Fuß der Wände
+    const geroell = (n, ort, max) => {
+      for (let i = 0; i < n; i++) {
+        const g = 0.25 + z() * z() * max, [x, y, zz] = ort();
+        dazu(S, felsbrocken(g), M.erz, x, y + g * 0.2, zz, z() * 3, z() * 3);
+      }
+    };
+    geroell(60, () => [(z() < 0.5 ? -1 : 1) * (22.6 + z() * 1.2), 0, 34 - z() * 72], 1.5);
+    geroell(40, () => [(z() < 0.5 ? -1 : 1) * (4.5 + z() * 0.3), 0, -62 - z() * 46], 0.45);
+    geroell(80, () => [-45.4 + z() * 1.6, K, -114 - z() * 108], 1.8);
+    geroell(30, () => [31.4 - z(), K, -114 - z() * 88], 1);
+    for (const [x, y, zz] of [[-21, 0, 26], [21, 0, 20], [-22, 0, -36], [-40, K, -134], [-40, K, -202], [28, K, -220], [-26, K, -221]]) schutt(S, M.erz, M.dunkel, x, zz, 2.6, 34, z, y);
+    // Erzadern glimmen im Fels
+    for (let i = 0; i < 46; i++) {
+      const s = z() < 0.5 ? -1 : 1, kammer = z() < 0.62;
+      const x = kammer ? (s < 0 ? -45.3 : 45.3) : s * 23.4;
+      const zz = kammer ? -116 - z() * 104 : 32 - z() * 70, y = (kammer ? (s > 0 ? 6 : K) : 0) + 1.5 + z() * 9;
+      for (let k = 0; k < 4; k++) dazu(S, new THREE.OctahedronGeometry(0.12 + z() * 0.22), M.ader, x, y + (z() - 0.5) * 1.6, zz + (z() - 0.5) * 2.2, z() * 3, z() * 3, 0, false);
+      if (i % 2) this.hoefe.dazu(x - s * 0.5, y, zz, 0xff7a20, 2.6, 0.2);
+    }
+    // Leitungen
+    rohrbuendel(S, M.metall, M.dunkel, 'z', 23.3, 5.4, -20, 38, [0.3, 0.18, 0.18], [0, 1, 0]);
+    rohrbuendel(S, M.rost, M.dunkel, 'z', 4.6, 3.6, -84, 50, [0.16, 0.12], [0, 1, 0]);
+    rohrbuendel(S, M.rost, M.dunkel, 'z', -4.6, 2.6, -78, 60, [0.12, 0.12], [0, 1, 0]);
+    for (let zz = -46; zz > -106; zz -= 6) haengekabel(S, M.dunkel, [2.4, 6.6, zz], [2.4, 6.6, zz - 6], 0.6, 0.04);
+    for (let zz = -232; zz > -258; zz -= 6) haengekabel(S, M.dunkel, [2.4, K + 6.6, zz], [2.4, K + 6.6, zz - 6], 0.6, 0.04);
+    for (const [a, b] of [[[7, 5, 30], [7, 5, 14]], [[7, 5, 14], [-7, 5, 0]], [[-7, 5, 0], [7, 5, -14]], [[7, 5, -14], [-7, 5, -32]], [[-7, 5, -32], [7, 5, -36]]]) haengekabel(S, M.dunkel, a, b, 1.1);
+    for (const x of [-14, -18, 14, 18]) haengekabel(S, M.dunkel, [x, K + 6, x % 7 ? -160 : -132], [x, K + 6, x % 7 ? -200 : -218], 1.6, 0.035);
+    for (let i = 0; i < 14; i++) {
+      const x = -36 + z() * 66, zz = -116 - z() * 100;
+      haengekabel(S, M.dunkel, [x, 32, zz], [x + (z() - 0.5) * 34, 31, zz + (z() - 0.5) * 24], 4 + z() * 8, 0.06);
+    }
+    for (const [x, y, zz, l] of [[-22, 0, 8, 0], [-21.3, 0, 8.7, 0], [20.6, 0, 26, 0], [-8, 0, -36.5, 1], [-30, K, -140, 0], [-29.2, K, -140.6, 0], [28, K, -148, 0], [-30, K, -196, 1], [26, K, -213, 0]]) fass(S, M.gelbDunkel, M.dunkel, x, y, zz, !!l);
+    // Zusätzliche Lichter (der Licht-Pool wählt die nächsten aus)
+    const licht = (x, y, zz, staerke, weite, farbe = 0xffd2a0) => {
+      const l = new THREE.PointLight(farbe, staerke, weite, 1.5);
+      l.position.set(x, y, zz);
+      S.add(l);
+    };
+    for (const [x, zz] of [[7, 30], [7, 14], [-7, 0], [7, -14], [-7, -32], [7, -36]]) licht(x, 4.9, zz, 34, 22);
+    for (const zz of [-64, -100]) licht(0, 5.6, zz, 30, 20);
+    for (const [x, zz] of [[-14, -132], [14, -132], [-18, -160], [18, -160], [-18, -200], [18, -200], [-14, -218], [14, -218]]) licht(x, K + 6, zz, 52, 28);
+    for (const zz of [-235, -250]) licht(0, K + 6, zz, 30, 20);
+    licht(-10, 9, 14, 26, 18);
+    licht(-33, 4, -212, 60, 30);
+    licht(0, K - 14, -290, 260, 70, 0xff6a20);
+    for (const w of [0.6, 2.5, 3.8, 5.6]) {
+      const a = new THREE.Vector3(ARENA.x + Math.cos(w) * (ARENA.r + 2.2), K + 15, ARENA.z - Math.sin(w) * (ARENA.r + 2.2));
+      S.add(lichtkegel(a, 30, 9, 0xffb060, 0.15, new THREE.Vector3(ARENA.x + Math.cos(w) * 5, K, ARENA.z - Math.sin(w) * 5)));
+      this.hoefe.dazu(a.x, a.y, a.z, 0xffb060, 6, 0.45);
+    }
+    // Scheinwerfer der Muldenkipper
+    for (const [x, zz, d] of [[-13, 14, 0.25], [-12, -22, -0.15]]) {
+      const v = new THREE.Vector3(Math.sin(d), 0, Math.cos(d));
+      const a = new THREE.Vector3(x, 2.7, zz).addScaledVector(v, 4.7);
+      S.add(lichtkegel(a, 11, 3, 0xffc070, 0.18, a.clone().addScaledVector(v, 10).setY(0.4)));
+      this.hoefe.dazu(a.x, a.y, a.z, 0xffb060, 4, 0.35);
+    }
+    this.teilchen.push(
+      new Schwebeteilchen(S, { anzahl: 700, bereich: 30, farbe: 0xffc890, groesse: 0.03, wind: [0.12, 0.05, 0.1], staerke: 0.55 }),
+      (this.glutStaub = new Schwebeteilchen(S, { anzahl: 320, bereich: 40, farbe: 0xff7a2a, groesse: 0.055, wind: [0.2, 1.6, 0.1], wirbel: 1.2, staerke: 0, funkeln: 1 }))
+    );
+    tiefenNebel(K - 3, K - 48, 0xa83c08, 0.9);
+  }
+
   // ================================================================ Material
   material() {
     const gitter = gitterbodenTextur();
     this.M = {
-      deck: new THREE.MeshStandardMaterial({ map: gitter, color: 0xa8a49c, roughness: 0.4, metalness: 0.6 }),
-      boden: new THREE.MeshStandardMaterial({ map: betonTextur(21), color: 0x6a6258, roughness: 0.92 }),
-      beton: new THREE.MeshStandardMaterial({ map: betonTextur(13), color: 0x8a867e, roughness: 0.85 }),
-      fels: new THREE.MeshStandardMaterial({ map: felsTextur(77), color: 0x8a8278, roughness: 0.95 }),
+      deck: new THREE.MeshStandardMaterial({ ...mitRelief(gitter, 3), color: 0xa8a49c, roughness: 0.4, metalness: 0.6 }),
+      boden: new THREE.MeshStandardMaterial({ ...mitRelief(felsTextur(83), 3), color: 0x9a8c7a, roughness: 0.92 }),
+      beton: new THREE.MeshStandardMaterial({ ...mitRelief(betonTextur(13), 2), color: 0x8a867e, roughness: 0.85 }),
+      fels: new THREE.MeshStandardMaterial({ ...mitRelief(felsTextur(77), 4), color: 0xc8b8a4, roughness: 0.95 }),
       metall: new THREE.MeshStandardMaterial({ color: 0x5c5a56, roughness: 0.45, metalness: 0.8 }),
-      dunkel: new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.5, metalness: 0.75 }),
+      dunkel: new THREE.MeshStandardMaterial({ color: 0x34343a, roughness: 0.5, metalness: 0.75 }),
+      kiste: new THREE.MeshStandardMaterial({ ...mitRelief(paneelTextur(1), 3), color: 0x807a70, roughness: 0.6, metalness: 0.5 }),
+      ader: new THREE.MeshStandardMaterial({ color: 0xff8a30, emissive: 0xff6a10, emissiveIntensity: 1.6 }),
       rost: new THREE.MeshStandardMaterial({ color: 0x5a3e2a, roughness: 0.75, metalness: 0.5 }),
       gelb: new THREE.MeshStandardMaterial({ color: 0xb08a2a, roughness: 0.5, metalness: 0.45 }),
       gelbDunkel: new THREE.MeshStandardMaterial({ color: 0x6e5a28, roughness: 0.55, metalness: 0.5 }),
       warn: new THREE.MeshStandardMaterial({ map: warnstreifenTextur(), roughness: 0.6 }),
       lampe: new THREE.MeshStandardMaterial({ color: 0xffc070, emissive: 0xffa040, emissiveIntensity: 2.2 }),
-      erz: new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: 0.95, flatShading: true }),
+      erz: new THREE.MeshStandardMaterial({ color: 0x4c4640, roughness: 0.95, flatShading: true }),
       reifen: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 }),
       rot: new THREE.MeshStandardMaterial({ color: 0xa01810, emissive: 0xff2010, emissiveIntensity: 1.8 }),
       tuerkis: new THREE.MeshStandardMaterial({ color: 0x1fb8b2, emissive: 0x22d8d2, emissiveIntensity: 1.4 }),
@@ -132,10 +217,14 @@ export class Level4 extends LevelBasis {
   // ================================================================ Licht
   baueLicht() {
     this.szene.background = new THREE.Color(0x0c0a08);
-    this.szene.fog = new THREE.FogExp2(0x16120e, 0.012);
-    this.hemi = new THREE.HemisphereLight(0xb09a7a, 0x1a1410, 0.38);
+    this.szene.fog = new THREE.FogExp2(0x11151a, 0.012);
+    this.himmel = innenUmgebung(this.spiel.renderer, { oben: 0x1c242e, wand: 0x161b22, unten: 0x0c0c0e, band: 0xffd8b0, helligkeit: 6, zweitband: 0x7fa8d0 });
+    this.szene.environment = this.himmel.umgebung;
+    this.szene.environmentIntensity = 0.85;
+    this.bild = { belichtung: 1.4, kontrast: 1.1, saettigung: 1, schatten: 0xe4ecff, lichter: 0xfff6ea, vignette: 0.38 };
+    this.hemi = new THREE.HemisphereLight(0x8fa3b8, 0x2a2420, 0.9);
     this.szene.add(this.hemi);
-    const sonne = new THREE.DirectionalLight(0xffd0a0, 0.45);
+    const sonne = new THREE.DirectionalLight(0xe0e6f0, 0.5);
     sonne.castShadow = true;
     sonne.shadow.mapSize.set(2048, 2048);
     const s = sonne.shadow.camera;
@@ -150,7 +239,7 @@ export class Level4 extends LevelBasis {
       [0, 9, 12, 60], [15, 5, -9, 26], [0, 5, -78, 34], [11, 5, -53, 30],
       [-18, 8, -150, 90], [18, 8, -195, 90], [0, 8, -225, 50], [-12, 10, -290, 110], [12, 10, -290, 110],
     ]) {
-      const l = new THREE.PointLight(0xffb060, staerke, 48, 1.3);
+      const l = new THREE.PointLight(0xffd2a0, staerke, 48, 1.3);
       l.position.set(x, y, z);
       this.szene.add(l);
       this.lichter.push(l);
@@ -161,13 +250,7 @@ export class Level4 extends LevelBasis {
   // ================================================================ Bauhilfen
   boden(x0, x1, z0, z1, y, dicke = 0.6, mat = this.M.deck, kollision = true) {
     const b = Math.abs(x1 - x0), t = Math.abs(z1 - z0);
-    const material = mat.clone();
-    if (mat.map) {
-      material.map = mat.map.clone();
-      material.map.needsUpdate = true;
-      material.map.repeat.set(b / 6, t / 6);
-    }
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b, dicke, t), material);
+    const m = new THREE.Mesh(weltUV(new THREE.BoxGeometry(b, dicke, t), 6, (x0 + x1) / 2, 0, (z0 + z1) / 2), mat);
     m.position.set((x0 + x1) / 2, y - dicke / 2, (z0 + z1) / 2);
     m.receiveShadow = true;
     this.szene.add(m);
@@ -178,14 +261,12 @@ export class Level4 extends LevelBasis {
 
   felswand(x0, x1, z0, z1, y0, y1, kollision = true) {
     const b = Math.abs(x1 - x0), t = Math.abs(z1 - z0), h = y1 - y0;
-    const mat = this.M.fels.clone();
-    mat.map = this.M.fels.map.clone();
-    mat.map.needsUpdate = true;
-    mat.map.repeat.set(Math.max(b, t) / 14, h / 14);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), mat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), this.M.fels);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    m.receiveShadow = true;
     this.szene.add(m);
+    // Begehbare Terrassen und enge Tunnel ruhig, hohe Kammerwände kräftig
+    const niedrig = h < 9;
+    this.reliefDazu(m, this.M.fels, x0, x1, y0, y1, z0, z1, { ausschlag: niedrig ? 0.35 : 0.8, oben: niedrig ? 0 : 1.7, abHoehe: 0, kachel: 11 });
     if (kollision) this.kollisionsBox(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1));
     this.kameraObjekte.push(m);
     this.trefferObjekte.push(m);
@@ -246,6 +327,8 @@ export class Level4 extends LevelBasis {
     p.position.set(x, y + hoehe / 2, z);
     this.szene.add(p);
     this.lampe(x, y + hoehe + 0.1, z, 0.6, 0.25, 0.35);
+    this.hoefe.dazu(x, y + hoehe + 0.05, z, 0xffa040, 3.2, 0.4);
+    this.szene.add(lichtkegel(new THREE.Vector3(x, y + hoehe, z), hoehe, 2.4, 0xffa850, 0.16));
     this.kollisionsBox(x - 0.15, y, z - 0.15, x + 0.15, y + hoehe, z + 0.15);
   }
 
@@ -317,7 +400,7 @@ export class Level4 extends LevelBasis {
     wanne.position.y = 1.05;
     wanne.castShadow = true;
     g.add(wanne);
-    const ladung = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), M.erz);
+    const ladung = new THREE.Mesh(felsbrocken(0.9), M.erz);
     ladung.scale.set(1, 0.45, 1.3);
     ladung.position.y = 1.65;
     g.add(ladung);
@@ -354,7 +437,7 @@ export class Level4 extends LevelBasis {
     }
     const mulde = teil(box(4.8, 2.2, 6.4, 0.15), M.gelb, 0, 3.6, -1.0);
     mulde.rotation.x = -0.05;
-    teil(new THREE.DodecahedronGeometry(1.8, 0), M.erz, 0, 4.9, -1.2).scale.set(1.2, 0.45, 1.5);
+    teil(felsbrocken(1.8), M.erz, 0, 4.9, -1.2).scale.set(1.2, 0.45, 1.5);
     teil(box(4.9, 0.3, 1.8, 0.05), M.gelb, 0, 4.7, 2.9);
     // Fahrerhaus
     teil(box(2.0, 1.6, 1.6, 0.1), M.gelb, -1.2, 3.5, 3.0);
@@ -378,13 +461,13 @@ export class Level4 extends LevelBasis {
     this.felswand(-24, -5, -40, -46, -1, 28);
     this.felswand(5, 24, -40, -46, -1, 28);
     this.felswand(-5, 5, -40, -46, 7.5, 28);
-    const decke = new THREE.Mesh(new THREE.BoxGeometry(60, 2, 86), M.fels);
+    const decke = new THREE.Mesh(felsRelief(-30, 30, -1, 1, -43, 43, { ausschlag: 2.2, kachel: 11 }), M.fels);
     decke.position.set(0, 29, -3);
     this.szene.add(decke);
     // Felsbrocken am Rand
     for (let i = 0; i < 14; i++) {
       const s = 0.8 + this.zufall() * 1.8;
-      const f = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M.fels);
+      const f = new THREE.Mesh(felsbrocken(s), M.fels);
       const seite = i % 2 ? 1 : -1;
       f.position.set(seite * (21 + this.zufall() * 2.5), s * 0.5, 30 - this.zufall() * 66);
       f.rotation.set(this.zufall() * 3, this.zufall() * 3, 0);
@@ -410,7 +493,7 @@ export class Level4 extends LevelBasis {
     band.position.set(-19, 9, -2);
     fb.add(band);
     for (let z = 32; z > -36; z -= 2.2) {
-      const erz = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), M.erz);
+      const erz = new THREE.Mesh(felsbrocken(0.75), M.erz);
       erz.position.set(-19 + (this.zufall() - 0.5) * 0.8, 9.55, z);
       erz.scale.set(1, 0.6, 1.2);
       fb.add(erz);
@@ -467,7 +550,7 @@ export class Level4 extends LevelBasis {
     });
     this.vorrat(17.5, 0, -12.5);
     // Kisten, Fässer, Masten
-    for (const [x, z, d] of [[10, 22, 0.2], [12, 20.5, -0.3], [-6, 30, 0], [9, -30, 0.4], [11, -33, 0], [-20, -30, 0.2]]) this.kasten(x, 0, z, 1.6, 1.3, 1.2, M.dunkel, d);
+    for (const [x, z, d] of [[10, 22, 0.2], [12, 20.5, -0.3], [-6, 30, 0], [9, -30, 0.4], [11, -33, 0], [-20, -30, 0.2]]) this.kasten(x, 0, z, 1.6, 1.3, 1.2, M.kiste, d);
     for (const [x, z] of [[13, 24], [13.8, 22.8], [-7, -34], [8, 10]]) {
       const fass = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 12), M.gelb);
       fass.position.set(x, 0.55, z);
@@ -505,7 +588,7 @@ export class Level4 extends LevelBasis {
     this.felswand(-8, -5, -46, -110, -1, 7.5);
     this.felswand(5, 8, -46, -50, -1, 7.5);
     this.felswand(5, 8, -56, -110, -1, 7.5);
-    const decke = new THREE.Mesh(new THREE.BoxGeometry(16, 1, 70), M.fels);
+    const decke = new THREE.Mesh(felsRelief(-8, 8, -0.5, 0.5, -35, 35, { ausschlag: 0.4, kachel: 11 }), M.fels);
     decke.position.set(0, 8, -78);
     this.szene.add(decke);
     this.kameraObjekte.push(decke);
@@ -593,7 +676,7 @@ export class Level4 extends LevelBasis {
     this.felswand(-46, -5, -106, -110, y - 1, 34);
     this.felswand(5, 46, -106, -110, y - 1, 34);
     this.felswand(-5, 5, -106, -110, 7.5, 34);
-    const decke = new THREE.Mesh(new THREE.BoxGeometry(104, 2, 126), M.fels);
+    const decke = new THREE.Mesh(felsRelief(-52, 52, -1, 1, -63, 63, { ausschlag: 2.2, kachel: 11 }), M.fels);
     decke.position.set(0, 35, -167);
     this.szene.add(decke);
 
@@ -753,9 +836,10 @@ export class Level4 extends LevelBasis {
     }
 
     // Deckung, Erzhaufen, Masten
-    for (const [x, z, d] of [[-10, -140, 0.2], [8, -142, -0.3], [-22, -168, 0], [20, -174, 0.5], [-6, -205, 0.1], [14, -212, -0.2], [-28, -132, 0.4], [24, -138, 0]]) this.kasten(x, y, z, 2.4, 1.6, 1.6, M.dunkel, d);
+    for (const [x, z, d] of [[-10, -140, 0.2], [8, -142, -0.3], [-22, -168, 0], [20, -174, 0.5], [-6, -205, 0.1], [14, -212, -0.2], [-28, -132, 0.4], [24, -138, 0]]) this.kasten(x, y, z, 2.4, 1.6, 1.6, M.kiste, d);
     for (const [x, z, s] of [[-34, -128, 3], [-30, -178, 2.5], [22, -128, 2], [-18, -218, 2.2]]) {
-      const haufen = new THREE.Mesh(new THREE.ConeGeometry(s * 1.6, s * 1.3, 7), M.erz);
+      schutt(this.szene, M.erz, M.dunkel, x, z, s * 1.7, 40, this.zufall, y);
+      const haufen = new THREE.Mesh(new THREE.ConeGeometry(s * 1.6, s * 1.3, 11, 3), M.erz);
       haufen.position.set(x, y + s * 0.65, z);
       this.szene.add(haufen);
       this.kreise.push({ x, z, r: s * 1.3, oben: 99, aus: false });
@@ -862,7 +946,7 @@ export class Level4 extends LevelBasis {
     this.boden(-5, 5, -228, -262, y, 0.6, M.boden, false);
     this.felswand(-8, -5, -230, -262, y - 1, y + 8);
     this.felswand(5, 8, -230, -262, y - 1, y + 8);
-    const decke = new THREE.Mesh(new THREE.BoxGeometry(16, 1, 34), M.fels);
+    const decke = new THREE.Mesh(felsRelief(-8, 8, -0.5, 0.5, -17, 17, { ausschlag: 0.4, kachel: 11 }), M.fels);
     decke.position.set(0, y + 8.5, -246);
     this.szene.add(decke);
     this.kameraObjekte.push(decke);
@@ -883,7 +967,7 @@ export class Level4 extends LevelBasis {
     this.felswand(-40, -6, -330, -334, y - 60, 40);
     this.felswand(6, 40, -330, -334, y - 60, 40);
     this.felswand(-6, 6, -334, -338, y - 60, 40);
-    const decke = new THREE.Mesh(new THREE.BoxGeometry(80, 2, 80), M.fels);
+    const decke = new THREE.Mesh(felsRelief(-40, 40, -1, 1, -40, 40, { ausschlag: 2.2, kachel: 11 }), M.fels);
     decke.position.set(0, 41, -296);
     this.szene.add(decke);
     // Glut tief unten im Schacht
@@ -892,7 +976,7 @@ export class Level4 extends LevelBasis {
     glut.position.set(0, y - 55, -296);
     this.szene.add(glut);
     // Stützpfeiler unter der Arena
-    const pfeiler = new THREE.Mesh(new THREE.CylinderGeometry(ARENA.r - 1, 6, 50, 32, 1, true), M.fels);
+    const pfeiler = new THREE.Mesh(weltUV(new THREE.CylinderGeometry(ARENA.r - 1, 6, 50, 32, 6, true), 11), M.fels);
     pfeiler.position.set(cx, y - 25.6, cz);
     this.szene.add(pfeiler);
 
@@ -1504,7 +1588,8 @@ export class Level4 extends LevelBasis {
     const inArena = p.z < -258;
     const dichte = inArena ? 0.009 : p.z < -110 ? 0.008 : 0.012;
     this.szene.fog.density = dichte + this.gasSicht * 0.11;
-    this.szene.fog.color.setRGB(0.086 + this.gasSicht * 0.12, 0.07 + this.gasSicht * 0.12, 0.055 + this.gasSicht * 0.02);
+    this.szene.fog.color.setRGB(0.05 + this.gasSicht * 0.1, 0.034 + this.gasSicht * 0.11, 0.02 + this.gasSicht * 0.02);
+    this.glutStaub.u.staerke.value = inArena ? 1 : 0;
     this.tunnelLicht.intensity = 34 * (1 - this.gas * 0.6);
     for (const l of this.luefter) l.rotation.x += dt * (this.belueftung ? 9 : 0.2);
 

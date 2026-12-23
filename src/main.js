@@ -347,6 +347,9 @@ const ERGEBNIS_TEXTE = {
   2: 'Der Grabenkoloss liegt in Trümmern. Taven Rhyl durchschreitet das zentrale Tiefentor – hinab in den Berg.',
   3: 'Der Schachtjäger ist gefallen. Die untere Aufzugsstation ist erreicht – der Abstieg geht weiter.',
   4: 'Kapitel I abgeschlossen. Der Felsbrecher ist zerstört, Taven Rhyl steigt in die Erdkruste hinab – ohne Funkkontakt zur Oberfläche.',
+  5: 'Sentinel IX ist zerstört, die Forschungsdaten sind geborgen. Der GEOKERN sollte nie Energie liefern – er hört zu.',
+  6: 'Der Kristallwächter ist zersprungen. Die Kristalle sind Nervenbahnen – und sie melden Taven Rhyls Weg in die Tiefe.',
+  7: 'Die Hydrobestie ist versunken, die Druckschleuse steht offen. Das Wasser der Tiefe fließt im Takt – wie ein Puls.',
 };
 
 spiel.beiLevelEnde = (gewonnen) => {

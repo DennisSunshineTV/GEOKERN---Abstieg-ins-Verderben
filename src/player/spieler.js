@@ -3,6 +3,7 @@ import { baueTaven } from './tavenModell.js';
 import { TavenAnimator } from './tavenAnimator.js';
 import { Waffenzustand } from '../kampf/waffen.js';
 import { spiele } from '../kern/audio.js';
+import { verdichten } from '../welt/grafik.js';
 
 // Spielfigur Taven Rhyl: Bewegung, Kampf, Fähigkeiten, Lebenspunkte.
 
@@ -29,6 +30,7 @@ export class Spieler {
   constructor(szene, effekte, schwierigkeit) {
     this.modell = baueTaven();
     this.animator = new TavenAnimator(this.modell);
+    verdichten(this.modell.wurzel, this);
     this.animator.schrittCallback = () => spiele('schritt');
     this.szene = szene;
     this.effekte = effekte;
@@ -58,6 +60,7 @@ export class Spieler {
     this.waffen = { pulsgewehr: new Waffenzustand('pulsgewehr'), plasmawerfer: new Waffenzustand('plasmawerfer') };
     this.aktiveWaffe = 'pulsgewehr';
     this.waffeAnbringen();
+    for (const w of [this.modell.waffen.pulsgewehr, this.modell.waffen.plasmawerfer]) verdichten(w, this);
   }
 
   get waffe() {
@@ -158,6 +161,8 @@ export class Spieler {
     this.position.addScaledVector(this.geschwindigkeit, dt);
     welt.kollidieren(this.position, RADIUS);
     const boden = welt.bodenHoehe(this.position.x, this.position.z, this.position.y);
+    // Beim Gehen über sanfte Gefälle und flache Stufen am Boden bleiben
+    if (warAmBoden && this.geschwindigkeit.y <= 0 && this.position.y - boden < 0.3) this.position.y = Math.min(this.position.y, boden);
     if (this.position.y <= boden) {
       this.position.y = boden;
       this.geschwindigkeit.y = 0;
