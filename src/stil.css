@@ -1,0 +1,225 @@
+:root {
+  --tuerkis: #36e6e0;
+  --tuerkis-dunkel: #0f6f6c;
+  --bronze: #c08a4a;
+  --orange: #ff8a2a;
+  --rot: #ff3b2f;
+  --text: #e9e2d8;
+  --text-blass: #9c958c;
+  --panel: rgba(10, 12, 14, 0.86);
+  --rand: rgba(192, 138, 74, 0.45);
+  --schrift: 'Segoe UI', 'Bahnschrift', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #050607; color: var(--text); font-family: var(--schrift); user-select: none; }
+
+#spielcontainer { position: fixed; inset: 0; }
+#spielcontainer canvas { display: block; width: 100%; height: 100%; }
+
+.versteckt { display: none !important; }
+
+button {
+  font: inherit; color: var(--text); cursor: pointer;
+  background: linear-gradient(90deg, rgba(54, 230, 224, 0.08), rgba(0, 0, 0, 0));
+  border: 1px solid rgba(54, 230, 224, 0.25);
+  padding: 0.55rem 1.2rem; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.85rem;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+button:hover:not(:disabled) { background: linear-gradient(90deg, rgba(54, 230, 224, 0.3), rgba(54, 230, 224, 0.04)); border-color: var(--tuerkis); color: #fff; }
+button:disabled { opacity: 0.35; cursor: not-allowed; }
+button.gefahr { border-color: rgba(255, 59, 47, 0.5); background: rgba(255, 59, 47, 0.1); }
+button.gefahr:hover { background: rgba(255, 59, 47, 0.3); border-color: var(--rot); }
+
+/* ---------- Bildschirme ---------- */
+.bildschirm {
+  position: fixed; inset: 0; display: none; z-index: 20;
+  align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 70% 110%, rgba(120, 45, 10, 0.55), transparent 60%), radial-gradient(ellipse at 10% 0%, rgba(20, 70, 70, 0.4), transparent 55%), #07090a;
+}
+.bildschirm.aktiv { display: flex; animation: einblenden 0.35s ease-out; }
+.bildschirm.overlay { background: rgba(3, 4, 5, 0.72); backdrop-filter: blur(4px); }
+@keyframes einblenden { from { opacity: 0; } to { opacity: 1; } }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--rand); padding: 2rem 2.4rem; min-width: 460px; max-width: 92vw; max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(54, 230, 224, 0.04);
+  clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px);
+}
+.panel.breit { width: min(1100px, 94vw); }
+.panel.schmal { min-width: 340px; text-align: center; }
+.panel h3 { font-size: 1.4rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--bronze); margin-bottom: 1.4rem; border-bottom: 1px solid var(--rand); padding-bottom: 0.7rem; }
+.panel p { color: var(--text-blass); line-height: 1.6; margin-bottom: 1.2rem; }
+.panel-knoepfe { margin-top: 1.6rem; display: flex; gap: 0.8rem; justify-content: flex-end; }
+
+/* ---------- Hauptmenü ---------- */
+#hauptmenue { justify-content: flex-start; overflow: hidden; }
+.menue-kunst {
+  position: absolute; right: 4vw; bottom: 0; height: 100%; width: 60vh; max-width: 55vw;
+  background-size: contain; background-position: bottom center; background-repeat: no-repeat;
+  mask-image: radial-gradient(ellipse 60% 75% at 50% 55%, #000 55%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 60% 75% at 50% 55%, #000 55%, transparent 100%);
+  animation: kunst-atmen 9s ease-in-out infinite;
+}
+@keyframes kunst-atmen { 0%, 100% { transform: scale(1); filter: brightness(0.95); } 50% { transform: scale(1.015); filter: brightness(1.05); } }
+.menue-inhalt { position: relative; margin-left: 8vw; z-index: 1; }
+.logo h1 {
+  font-size: clamp(3.5rem, 9vw, 7.5rem); letter-spacing: 0.18em; font-weight: 800; line-height: 1;
+  background: linear-gradient(180deg, #ffd2a0 0%, var(--orange) 45%, #8a2c06 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 22px rgba(255, 120, 30, 0.35));
+}
+.logo h2 { font-size: clamp(1rem, 2.2vw, 1.6rem); letter-spacing: 0.55em; text-transform: uppercase; color: var(--tuerkis); margin: 0.4rem 0 3rem 0.3rem; text-shadow: 0 0 14px rgba(54, 230, 224, 0.5); }
+.menue-liste { display: flex; flex-direction: column; gap: 0.6rem; width: 300px; }
+.panel.schmal .menue-liste { margin: 0 auto; }
+.menue-liste button { text-align: left; font-size: 1rem; padding: 0.75rem 1.3rem; }
+.menue-fuss { margin-top: 2rem; color: var(--text-blass); font-size: 0.8rem; letter-spacing: 0.05em; min-height: 1.2em; }
+
+/* ---------- Schwierigkeit ---------- */
+.karten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; }
+.karte { text-align: left; padding: 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; min-height: 150px; text-transform: none; letter-spacing: 0; }
+.karte b { font-size: 1.05rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tuerkis); }
+.karte small { color: var(--text-blass); line-height: 1.45; }
+.karte.gewaehlt { border-color: var(--orange); background: rgba(255, 138, 42, 0.12); }
+
+/* ---------- Kapitel ---------- */
+#kapitel-liste { display: flex; flex-direction: column; gap: 1.1rem; }
+.kapitel { border-left: 3px solid var(--bronze); padding-left: 1rem; }
+.kapitel-kopf { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 0.6rem; }
+.kapitel-kopf b { color: var(--bronze); letter-spacing: 0.15em; text-transform: uppercase; font-size: 0.85rem; }
+.kapitel-kopf span { font-size: 1.1rem; }
+.kapitel-kopf em { color: var(--text-blass); font-size: 0.8rem; font-style: normal; }
+.level-reihe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; }
+.level-karte { text-transform: none; letter-spacing: 0; text-align: left; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.7rem 0.9rem; }
+.level-karte .nr { color: var(--tuerkis); font-size: 0.75rem; letter-spacing: 0.15em; }
+.level-karte .status { color: var(--text-blass); font-size: 0.75rem; }
+.prolog-karte { margin-bottom: 0.6rem; width: 100%; }
+
+/* ---------- Charakter ---------- */
+#charakter { justify-content: flex-start; }
+#charakter-vorschau { position: absolute; inset: 0; }
+.charakter-akte { position: relative; margin-left: auto; margin-right: 4vw; width: min(520px, 46vw); max-height: 92vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--rand); padding: 1.6rem 1.8rem; }
+.charakter-akte h3 { color: var(--bronze); letter-spacing: 0.25em; text-transform: uppercase; margin-bottom: 1rem; }
+.charakter-akte h4 { color: var(--tuerkis); letter-spacing: 0.15em; text-transform: uppercase; font-size: 0.85rem; margin: 1.2rem 0 0.6rem; }
+.charakter-akte table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.charakter-akte th { text-align: left; color: var(--text-blass); font-weight: normal; padding: 0.3rem 0.8rem 0.3rem 0; width: 34%; vertical-align: top; }
+.charakter-akte td { padding: 0.3rem 0; }
+.charakter-akte tr { border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.ausruestung { list-style: none; columns: 2; font-size: 0.85rem; color: var(--text-blass); }
+.ausruestung li { padding: 0.15rem 0 0.15rem 0.9rem; position: relative; break-inside: avoid; }
+.ausruestung li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 5px; height: 5px; background: var(--tuerkis); }
+#animations-knoepfe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+#animations-knoepfe button { font-size: 0.7rem; padding: 0.45rem 0.5rem; letter-spacing: 0.03em; }
+#animations-knoepfe button.aktiv { border-color: var(--orange); background: rgba(255, 138, 42, 0.18); }
+
+/* ---------- Einstellungen ---------- */
+.einstellung { display: grid; grid-template-columns: 200px 1fr 50px; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.einstellung input[type='range'] { accent-color: var(--tuerkis); width: 100%; }
+.einstellung input[type='checkbox'] { accent-color: var(--tuerkis); width: 20px; height: 20px; }
+.einstellung select { background: #111; color: var(--text); border: 1px solid var(--rand); padding: 0.4rem; font: inherit; }
+.einstellung output { color: var(--tuerkis); text-align: right; }
+
+.tasten { border-collapse: collapse; width: 100%; }
+.tasten td { padding: 0.45rem 0.6rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.tasten td:first-child { white-space: nowrap; }
+kbd { display: inline-block; border: 1px solid var(--rand); background: rgba(255, 255, 255, 0.05); padding: 0.1rem 0.45rem; margin-right: 0.25rem; font-family: inherit; font-size: 0.8rem; border-radius: 3px; }
+
+/* ---------- Zwischensequenz ---------- */
+#zwischensequenz { background: #000; flex-direction: column; cursor: pointer; }
+.sequenz-text { max-width: 780px; padding: 2rem; font-size: clamp(1.05rem, 2vw, 1.45rem); line-height: 1.75; text-align: center; min-height: 40vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sequenz-text .jahr { display: block; color: var(--orange); letter-spacing: 0.4em; font-size: 0.8em; margin-bottom: 1rem; }
+.sequenz-text.wechsel { animation: sequenz-ein 1.2s ease-out; }
+@keyframes sequenz-ein { from { opacity: 0; filter: blur(6px); transform: translateY(12px); } to { opacity: 1; filter: blur(0); transform: none; } }
+.sequenz-hinweis { position: absolute; bottom: 2rem; color: var(--text-blass); font-size: 0.8rem; letter-spacing: 0.1em; }
+
+/* ---------- Laden ---------- */
+#ladebildschirm { z-index: 40; background: #050607; }
+.lade-inhalt { text-align: center; }
+.lade-ring { width: 64px; height: 64px; margin: 0 auto 1.2rem; border: 3px solid rgba(54, 230, 224, 0.15); border-top-color: var(--tuerkis); border-radius: 50%; animation: drehen 0.9s linear infinite; }
+@keyframes drehen { to { transform: rotate(360deg); } }
+#lade-text { color: var(--text-blass); letter-spacing: 0.15em; }
+
+#speicher-symbol { position: fixed; right: 1.4rem; top: 1.2rem; z-index: 50; color: var(--tuerkis); font-size: 0.8rem; letter-spacing: 0.12em; opacity: 0; transition: opacity 0.4s; padding-left: 1.6rem; pointer-events: none; }
+#speicher-symbol::before { content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; margin-top: -7px; border: 2px solid var(--tuerkis); border-top-color: transparent; border-radius: 50%; animation: drehen 0.8s linear infinite; }
+#speicher-symbol.sichtbar { opacity: 1; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+#fadenkreuz { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform 0.12s; }
+#fadenkreuz span { position: absolute; background: rgba(233, 255, 254, 0.9); box-shadow: 0 0 4px rgba(54, 230, 224, 0.8); }
+#fadenkreuz span:nth-child(1) { width: 2px; height: 8px; left: -1px; top: -18px; }
+#fadenkreuz span:nth-child(2) { width: 2px; height: 8px; left: -1px; top: 10px; }
+#fadenkreuz span:nth-child(3) { width: 8px; height: 2px; top: -1px; left: -18px; }
+#fadenkreuz span:nth-child(4) { width: 8px; height: 2px; top: -1px; left: 10px; }
+#fadenkreuz.zielen { transform: scale(0.6); }
+#treffermarker { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; opacity: 0; transform: rotate(45deg); border: 2px solid var(--orange); border-radius: 2px; transition: opacity 0.15s; }
+#treffermarker.zeigen { opacity: 1; transition: none; }
+
+#hud-links-oben { position: absolute; left: 2rem; top: 1.6rem; }
+.hud-titel { color: var(--bronze); letter-spacing: 0.25em; text-transform: uppercase; font-size: 0.8rem; }
+.hud-auftrag { margin-top: 0.4rem; font-size: 1rem; max-width: 360px; border-left: 2px solid var(--tuerkis); padding-left: 0.7rem; }
+
+#hud-links-unten { position: absolute; left: 2rem; bottom: 1.8rem; width: 300px; }
+.hud-name { letter-spacing: 0.3em; font-size: 0.8rem; color: var(--bronze); margin-bottom: 0.6rem; }
+.balken { margin-bottom: 0.5rem; }
+.balken label { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--text-blass); }
+.balken-rahmen { height: 9px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.12); margin-top: 3px; transform: skewX(-20deg); overflow: hidden; }
+.balken-fuellung { height: 100%; width: 100%; transition: width 0.18s; }
+.balken-fuellung.leben { background: linear-gradient(90deg, #a5250f, #ff6a2a); box-shadow: 0 0 8px rgba(255, 100, 40, 0.6); }
+.balken-fuellung.schild { background: linear-gradient(90deg, #0f8a86, var(--tuerkis)); box-shadow: 0 0 8px rgba(54, 230, 224, 0.6); }
+.anzug-status { display: flex; gap: 0.8rem; font-size: 0.6rem; letter-spacing: 0.12em; color: var(--tuerkis); margin-top: 0.4rem; }
+.anzug-status .warnung { color: var(--orange); animation: blinken 0.6s steps(2) infinite; }
+@keyframes blinken { 50% { opacity: 0.3; } }
+
+#hud-rechts-unten { position: absolute; right: 2rem; bottom: 1.8rem; text-align: right; }
+#waffen-name { letter-spacing: 0.25em; font-size: 0.8rem; color: var(--bronze); }
+#munition { font-size: 2.6rem; font-weight: 700; letter-spacing: 0.05em; }
+#munition .trenner { color: var(--text-blass); margin: 0 0.3rem; font-weight: 300; }
+#munition-reserve { color: var(--text-blass); font-size: 1.4rem; }
+#munition.leer #munition-magazin { color: var(--rot); }
+#faehigkeit { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem; font-size: 0.7rem; letter-spacing: 0.15em; color: var(--tuerkis); }
+.faehigkeit-icon { position: relative; width: 38px; height: 38px; border: 1px solid var(--tuerkis); display: flex; align-items: center; justify-content: center; overflow: hidden; transform: rotate(45deg); }
+.faehigkeit-icon b { transform: rotate(-45deg); position: relative; z-index: 1; }
+#faehigkeit-abklingzeit { position: absolute; left: 0; bottom: 0; width: 100%; height: 0%; background: rgba(0, 0, 0, 0.7); }
+
+#interaktion { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.6); border: 1px solid var(--tuerkis); padding: 0.5rem 1rem; letter-spacing: 0.1em; font-size: 0.9rem; }
+#meldung { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; font-size: 1.1rem; letter-spacing: 0.12em; max-width: 70vw; animation: einblenden 0.3s; }
+#meldung .sprecher { display: block; font-size: 0.7rem; color: var(--tuerkis); letter-spacing: 0.3em; margin-bottom: 0.3rem; }
+
+#schadensrand, #hitzerand { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; }
+#schadensrand { box-shadow: inset 0 0 160px rgba(255, 30, 10, 0.85); }
+#hitzerand { box-shadow: inset 0 0 220px rgba(255, 120, 20, 0.7); }
+
+@media (max-width: 900px) {
+  .karten, .level-reihe { grid-template-columns: repeat(2, 1fr); }
+  .charakter-akte { width: 92vw; margin: 0 auto; }
+}
+
+/* Charakterbildschirm: 3D-Vorschau scheint durch */
+#charakter { background: transparent; }
+#charakter-vorschau { pointer-events: none; background: radial-gradient(ellipse at 30% 60%, transparent 40%, rgba(5, 6, 7, 0.65) 100%); }
+
+/* Kapitelauswahl mit Erdquerschnitt */
+.kapitel-layout { display: grid; grid-template-columns: 260px 1fr; gap: 2rem; align-items: start; }
+.querschnitt { position: sticky; top: 0; text-align: center; }
+.querschnitt svg { width: 100%; filter: drop-shadow(0 0 24px rgba(255, 140, 40, 0.25)); }
+.querschnitt circle[data-kapitel] { transition: opacity 0.2s; stroke: rgba(255, 255, 255, 0.15); stroke-width: 1; }
+.querschnitt circle[data-kapitel='1'] { stroke: #7f9aae; stroke-width: 3; }
+.querschnitt p { color: var(--text-blass); font-size: 0.8rem; line-height: 1.5; margin-top: 0.8rem; }
+.kapitel { transition: background 0.2s; padding: 0.4rem 0 0.4rem 1rem; }
+.kapitel:hover { background: rgba(255, 255, 255, 0.03); }
+@media (max-width: 900px) { .kapitel-layout { grid-template-columns: 1fr; } .querschnitt { max-width: 220px; margin: 0 auto; position: static; } }
+
+/* Einführungshinweise */
+#hinweis { position: absolute; left: 50%; bottom: 7.5rem; transform: translateX(-50%); background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 138, 42, 0.5); border-left: 3px solid var(--orange); padding: 0.55rem 1.1rem; font-size: 0.9rem; letter-spacing: 0.06em; max-width: 70vw; text-align: center; animation: einblenden 0.3s; }
+
+/* Boss-Lebensleiste */
+#bossleiste { position: absolute; left: 50%; top: 1.4rem; transform: translateX(-50%); width: min(620px, 60vw); text-align: center; }
+#boss-name { letter-spacing: 0.45em; font-size: 0.9rem; color: var(--orange); margin-bottom: 0.35rem; font-weight: 700; }
+.boss-rahmen { height: 12px; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 138, 42, 0.5); overflow: hidden; }
+#boss-leben { height: 100%; width: 100%; background: linear-gradient(90deg, #7a1a08, #ff6a1a, #ffb050); transition: width 0.15s; box-shadow: 0 0 10px rgba(255, 120, 30, 0.6); }
+#boss-status { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--text-blass); margin-top: 0.3rem; }
+#bossleiste.verwundbar #boss-status { color: var(--tuerkis); animation: blinken 0.4s steps(2) infinite; }
+#bossleiste.verwundbar .boss-rahmen { border-color: var(--tuerkis); box-shadow: 0 0 12px rgba(54, 230, 224, 0.5); }
+#hud-links-oben { max-width: 30vw; }
+#treffermarker { transition: opacity 0.15s, transform 0.08s; }

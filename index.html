@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GEOKERN – Abstieg ins Verderben</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2713%27 fill=%27%23120c08%27 stroke=%27%23ff8a2a%27 stroke-width=%273%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%275%27 fill=%27%2336e6e0%27/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/stil.css" />
+  </head>
+  <body>
+    <!-- 3D-Spielcontainer -->
+    <div id="spielcontainer"></div>
+
+    <!-- ===================== HUD ===================== -->
+    <div id="hud" class="versteckt">
+      <div id="fadenkreuz"><span></span><span></span><span></span><span></span></div>
+      <div id="treffermarker"></div>
+
+      <div id="hud-links-oben">
+        <div class="hud-titel" id="hud-levelname">Prolog</div>
+        <div class="hud-auftrag" id="hud-auftrag">Auftrag</div>
+      </div>
+
+      <div id="hud-links-unten">
+        <div class="hud-name">TAVEN RHYL</div>
+        <div class="balken">
+          <label>VITALITÄT</label>
+          <div class="balken-rahmen"><div id="balken-leben" class="balken-fuellung leben"></div></div>
+        </div>
+        <div class="balken">
+          <label>ENERGIESCHILD</label>
+          <div class="balken-rahmen"><div id="balken-schild" class="balken-fuellung schild"></div></div>
+        </div>
+        <div class="anzug-status" id="anzug-status">
+          <span id="status-hitze">HITZESCHUTZ ●</span>
+          <span id="status-druck">DRUCKSCHUTZ ●</span>
+          <span id="status-kuehlung">KÜHLUNG ●</span>
+        </div>
+      </div>
+
+      <div id="hud-rechts-unten">
+        <div id="waffen-name">PULSGEWEHR PX-7</div>
+        <div id="munition"><span id="munition-magazin">30</span><span class="trenner">/</span><span id="munition-reserve">180</span></div>
+        <div id="faehigkeit">
+          <div class="faehigkeit-icon"><div id="faehigkeit-abklingzeit"></div><b>F</b></div>
+          <span>SCHILDIMPULS</span>
+        </div>
+      </div>
+
+      <div id="interaktion" class="versteckt"></div>
+      <div id="meldung" class="versteckt"></div>
+      <div id="hinweis" class="versteckt"></div>
+      <div id="bossleiste" class="versteckt">
+        <div id="boss-name">BOSS</div>
+        <div class="boss-rahmen"><div id="boss-leben"></div></div>
+        <div id="boss-status">PANZERUNG AKTIV</div>
+      </div>
+      <div id="schadensrand"></div>
+      <div id="hitzerand"></div>
+    </div>
+
+    <!-- ===================== HAUPTMENÜ ===================== -->
+    <div id="hauptmenue" class="bildschirm aktiv">
+      <div class="menue-kunst" style="background-image: url('./bilder/taven-rhyl.png')"></div>
+      <div class="menue-inhalt">
+        <div class="logo">
+          <h1>GEOKERN</h1>
+          <h2>Abstieg ins Verderben</h2>
+        </div>
+        <nav class="menue-liste">
+          <button data-aktion="fortsetzen" id="knopf-fortsetzen">Fortsetzen</button>
+          <button data-aktion="neues-spiel">Neues Spiel</button>
+          <button data-aktion="kapitel">Kapitelauswahl</button>
+          <button data-aktion="charakter">Charakter</button>
+          <button data-aktion="einstellungen">Einstellungen</button>
+          <button data-aktion="steuerung">Steuerung</button>
+        </nav>
+        <div class="menue-fuss" id="speicher-info"></div>
+      </div>
+    </div>
+
+    <!-- ===================== SCHWIERIGKEIT ===================== -->
+    <div id="schwierigkeit" class="bildschirm">
+      <div class="panel">
+        <h3>Schwierigkeitsgrad wählen</h3>
+        <div class="karten" id="schwierigkeit-karten"></div>
+        <div class="panel-knoepfe"><button data-aktion="zurueck">Zurück</button></div>
+      </div>
+    </div>
+
+    <!-- ===================== KAPITELAUSWAHL ===================== -->
+    <div id="kapitelauswahl" class="bildschirm">
+      <div class="panel breit">
+        <h3>Kapitelauswahl</h3>
+        <div class="kapitel-layout">
+          <div class="querschnitt" id="querschnitt"></div>
+          <div id="kapitel-liste"></div>
+        </div>
+        <div class="panel-knoepfe"><button data-aktion="zurueck">Zurück</button></div>
+      </div>
+    </div>
+
+    <!-- ===================== CHARAKTER ===================== -->
+    <div id="charakter" class="bildschirm">
+      <div id="charakter-vorschau"></div>
+      <div class="charakter-akte">
+        <h3>Personalakte</h3>
+        <table>
+          <tr><th>Name</th><td>Taven Rhyl</td></tr>
+          <tr><th>Alter</th><td>36 Jahre</td></tr>
+          <tr><th>Größe</th><td>1,87 Meter</td></tr>
+          <tr><th>Beruf</th><td>Spezialagent und Technikspezialist</td></tr>
+          <tr><th>Persönlichkeit</th><td>Entschlossen, mutig, intelligent und sarkastisch</td></tr>
+          <tr><th>Mission</th><td>Die Erde vor ihrer vollständigen Zerstörung retten</td></tr>
+        </table>
+        <h4>Kampfanzug „Tiefgang Mk. I“</h4>
+        <ul class="ausruestung">
+          <li>Dunkelgraue keramische Panzerplatten</li>
+          <li>Bronzefarbene Schulterpanzerung</li>
+          <li>Türkisfarbene Energieelemente</li>
+          <li>Integriertes Energieschild</li>
+          <li>Hitze-, Druck- und Kühlsystem</li>
+          <li>Elektronischer Unterarmcomputer</li>
+          <li>Verstärkte Kampfstiefel</li>
+          <li>Auswechselbare Waffenmodule</li>
+        </ul>
+        <h4>Animationen ansehen</h4>
+        <div id="animations-knoepfe"></div>
+        <div class="panel-knoepfe"><button data-aktion="zurueck">Zurück</button></div>
+      </div>
+    </div>
+
+    <!-- ===================== EINSTELLUNGEN ===================== -->
+    <div id="einstellungen" class="bildschirm">
+      <div class="panel">
+        <h3>Einstellungen</h3>
+        <div class="einstellung">
+          <label for="e-empfindlichkeit">Mausempfindlichkeit</label>
+          <input type="range" id="e-empfindlichkeit" min="0.2" max="3" step="0.1" />
+          <output id="e-empfindlichkeit-wert"></output>
+        </div>
+        <div class="einstellung">
+          <label for="e-lautstaerke">Lautstärke</label>
+          <input type="range" id="e-lautstaerke" min="0" max="1" step="0.05" />
+          <output id="e-lautstaerke-wert"></output>
+        </div>
+        <div class="einstellung">
+          <label for="e-qualitaet">Grafikqualität</label>
+          <select id="e-qualitaet">
+            <option value="niedrig">Niedrig</option>
+            <option value="mittel">Mittel</option>
+            <option value="hoch">Hoch</option>
+          </select>
+        </div>
+        <div class="einstellung">
+          <label for="e-invertieren">Y-Achse invertieren</label>
+          <input type="checkbox" id="e-invertieren" />
+        </div>
+        <div class="einstellung">
+          <label>Spielstand</label>
+          <button id="knopf-spielstand-loeschen" class="gefahr">Spielstand löschen</button>
+        </div>
+        <div class="panel-knoepfe"><button data-aktion="zurueck">Zurück</button></div>
+      </div>
+    </div>
+
+    <!-- ===================== STEUERUNG ===================== -->
+    <div id="steuerung" class="bildschirm">
+      <div class="panel">
+        <h3>Steuerung</h3>
+        <table class="tasten">
+          <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Gehen / Seitwärts bewegen</td></tr>
+          <tr><td><kbd>Umschalt</kbd></td><td>Rennen</td></tr>
+          <tr><td><kbd>Leertaste</kbd></td><td>Springen</td></tr>
+          <tr><td><kbd>Q</kbd></td><td>Ausweichrolle</td></tr>
+          <tr><td><kbd>Maus</kbd></td><td>Kamera drehen</td></tr>
+          <tr><td><kbd>Rechte Maustaste</kbd></td><td>Zielen</td></tr>
+          <tr><td><kbd>Linke Maustaste</kbd></td><td>Schießen</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Nachladen</td></tr>
+          <tr><td><kbd>1</kbd><kbd>2</kbd> / <kbd>Mausrad</kbd></td><td>Waffenwechsel</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Spezialfähigkeit: Schildimpuls</td></tr>
+          <tr><td><kbd>E</kbd></td><td>Terminal bedienen</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+        </table>
+        <div class="panel-knoepfe"><button data-aktion="zurueck">Zurück</button></div>
+      </div>
+    </div>
+
+    <!-- ===================== ZWISCHENSEQUENZ ===================== -->
+    <div id="zwischensequenz" class="bildschirm">
+      <div class="sequenz-text" id="sequenz-text"></div>
+      <div class="sequenz-hinweis">Leertaste / Klick: weiter · Esc: überspringen</div>
+    </div>
+
+    <!-- ===================== PAUSE ===================== -->
+    <div id="pause" class="bildschirm overlay">
+      <div class="panel schmal">
+        <h3>Pause</h3>
+        <nav class="menue-liste">
+          <button data-aktion="weiter">Weiterspielen</button>
+          <button data-aktion="neustart">Letzter Checkpoint</button>
+          <button data-aktion="level-neu">Level neu starten</button>
+          <button data-aktion="einstellungen">Einstellungen</button>
+          <button data-aktion="steuerung">Steuerung</button>
+          <button data-aktion="hauptmenue">Hauptmenü</button>
+        </nav>
+      </div>
+    </div>
+
+    <!-- ===================== ERGEBNIS ===================== -->
+    <div id="ergebnis" class="bildschirm overlay">
+      <div class="panel schmal">
+        <h3 id="ergebnis-titel">Mission erfüllt</h3>
+        <p id="ergebnis-text"></p>
+        <nav class="menue-liste">
+          <button data-aktion="naechstes-level" id="knopf-weiter-level">Weiter zum nächsten Level</button>
+          <button data-aktion="neustart" id="knopf-checkpoint">Ab Checkpoint weiterspielen</button>
+          <button data-aktion="level-neu">Level neu starten</button>
+          <button data-aktion="hauptmenue">Hauptmenü</button>
+        </nav>
+      </div>
+    </div>
+
+    <div id="ladebildschirm" class="bildschirm">
+      <div class="lade-inhalt">
+        <div class="lade-ring"></div>
+        <p id="lade-text">Abstieg wird vorbereitet …</p>
+      </div>
+    </div>
+
+    <div id="speicher-symbol">Spielstand gespeichert</div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
